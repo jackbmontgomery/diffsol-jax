@@ -18,10 +18,13 @@ nav = [
     { "DAEs" = "dae.md" },
     { "Architecture" = "architecture.md" },
     { "Benchmarks" = "benchmarks.md" },
+    {"Examples" = [
+        {"Basic Example" = "examples/basic_example.md"},
+    ]},
     { "API reference" = [
         { "Overview" = "api/index.md" },
         { "diffsol_jax" = "api/diffsol_jax.md" },
-    ] },
+    ]},
 ]
 
 [project.plugins.mkdocstrings.handlers.python]

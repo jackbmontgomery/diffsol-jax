@@ -17,25 +17,20 @@ uv add diffsol-jax[cpu]
 
 Requires Python $\geq$ 3.12 and JAX $\geq$ 0.12.
 
-> [!NOTE]
-> The "cpu" extra is not strictly needed. It is included to download a
-> [PJRT C API](https://openxla.org/xla/pjrt) as well as the wrapper. To use
-> another plugin instead, one you built yourself from
-> [openxla/xla](https://github.com/openxla/xla) for example, or a prebuilt
-> `pjrt_c_api_cpu_plugin.so` from [gopjrt](https://github.com/gomlx/gopjrt)'s,
-> point the environment variable at it:
+!!! note
+    The "cpu" extra is not strictly needed. It is included to download a
+    [PJRT C API](https://openxla.org/xla/pjrt) as well as the wrapper. To use
+    another plugin instead, one you built yourself from
+    [openxla/xla](https://github.com/openxla/xla) for example, or a prebuilt
+    `pjrt_c_api_cpu_plugin.so` from [gopjrt](https://github.com/gomlx/gopjrt)'s,
+    point the environment variable at it:
+    ```bash
+    export DIFFSOL_JAX_PJRT_PLUGIN=/path/to/pjrt_c_api_cpu_plugin.so```
 
-```bash
-export DIFFSOL_JAX_PJRT_PLUGIN=/path/to/pjrt_c_api_cpu_plugin.so
+## Imports
 
-```
-
-## Problem Definition
-
-`diffsol-jax` calls `diffsol` over the
-[JAX foreign function interface (FFI)](https://docs.jax.dev/en/latest/401/ffi.html).
-
-## First forward solve
+The wrapper provides a very simple interface with two main objects provided:
+`ODEProblem` and the `solve` method.
 
 ```python
 import jax
@@ -43,12 +38,13 @@ import jax.numpy as jnp
 from diffsol_jax import ODEProblem, solve
 ```
 
-A problem is the right-hand side `rhs(y, p, t)` — a plain `jax.numpy` function
-of one lane — together with the layouts of the state and the parameters and the
-solver options it is built with. The initial state is not part of it: that is an
-argument of each solve. By default a problem's dtype follows JAX's own
-`jax_enable_x64` config -- `float32` if it's off, `float64` if it's on --
-nothing else to configure; see [Precision](#precision).
+## Problem Definition
+
+In a similar rhythm to [DifferentialEquation.jl](https://docs.sciml.ai/DiffEqDocs/stable/),
+we define an `ODEProblem` which consists of the vector field, dimensions of the
+states and the parameters, the `dtype`, linear algebra type, solver, etc. This
+builds the equations that `diffsol` needs. The problem can then be reused for different
+initial conditions, parameters, and other things without having to rebuild the equations.
 
 ```python
 def lotka_volterra(y, p, t):
@@ -61,42 +57,28 @@ def lotka_volterra(y, p, t):
 problem = ODEProblem(lotka_volterra, state=2, params=4)
 ```
 
-`state=2` and `params=4` are the flat case: one `[2]` state and one `[4]`
-parameter vector. Both can be pytrees instead — see
-[Pytrees](#pytrees-the-state-and-the-parameters).
-
-Constructing the problem builds the diffsol solver for it, and that solver — its
-compiled callbacks, its adjoint checkpoints — lives as long as the problem, so
-build it once, outside the loop that solves it. To solve the same equations with
+`state=2` and `params=4` indicate flat arrays: one `[2]` state and one `[4]`
+parameter vector. To solve the same equations with
 a different solver, make another problem: `problem.replace(solver="tsit45")`.
 
-Solve from the state `y0` at `t0` to `t1`. `y0` belongs to `t0`, and by default
-the solution comes back at `t1` alone:
+## Solve
+
+We can now solve the problem from `t0` to `t1`. By default, only the solution at
+`t1` will be recorded.
 
 ```python
 y0 = jnp.array([1.0, 0.5])
 params = jnp.array([1.5, 1.0, 0.75, 3.0])
 t0, t1 = 0.0, 10.0
-ys = solve(problem, y0, params, t0, t1)  # float32[1, 2]
+ys = solve(problem, y0, params, t0, t1)
 ```
 
-`saveat` asks for the solution at other times, each of them in `[t0, t1]`:
+We can pass `saveat` for each time to save in `[t0, t1]`.
 
 ```python
 saveat = jnp.linspace(t0, t1, 200)
 ys = solve(problem, y0, params, t0, t1, saveat=saveat)  # float32[200, 2]
 ```
-
-The window `saveat` asks for need not reach back to `t0`, so a solve can warm up
-before the part you want to look at:
-
-```python
-ys = solve(problem, y0, params, 0.0, 10.0, saveat=jnp.linspace(5.0, 10.0, 100))
-```
-
-Here `y0` is the state at `t = 0`, the solver integrates from there, and only
-the window `[5, 10]` comes back. The solve ends at the last time it returns, so
-a `saveat` that stops short of `t1` does less work than one that reaches it.
 
 `solve` works under `jax.jit`, and under `jax.vmap`: a vmapped axis of `y0` or
 of `params` becomes more lanes in **one** batched solve, with the equations of
@@ -108,17 +90,9 @@ many = jax.vmap(solve, (None, None, 0, None, None))(problem, y0, param_batch, t0
 ics = jax.vmap(solve, (None, 0, None, None, None))(problem, y0_batch, params, t0, t1)
 ```
 
-`jax.vmap` is the *only* way to batch: the leaves of `y0` and `params` must have
-the shapes the problem declares, so an extra axis is a shape error rather than a
-silent lane count.
+## Computing Gradients
 
-(A problem is a static pytree — it holds functions and layouts, never JAX arrays
-— so it can be an argument of a jitted or vmapped function without being
-traced.)
-
-## Computing gradients
-
-`jax.grad` uses the diffsol adjoint by default; `jax.jacfwd`/`jax.jvp` use
+`jax.grad` uses the `diffsol` adjoint by default; `jax.jacfwd`/`jax.jvp` use
 forward sensitivities. Both differentiate `y0` and the parameters:
 
 ```python
@@ -131,26 +105,11 @@ jac = jax.jacfwd(lambda p: solve(problem, y0, p, t0, t1))(params)
 g_y0 = jax.grad(lambda y0: jnp.sum(solve(problem, y0, params, t0, t1) ** 2))(y0)
 ```
 
-An initial state that depends on the parameters needs no special support — write
-it as a function and let JAX compose:
+## Pytrees: The State and the Parameters
 
-```python
-# y(0) = 1 and z(0) = p1, fitted together with p
-jnp.sum(solve(problem, jnp.array([1.0, p[1]]), p, t0, t1) ** 2)
-```
-
-The maths, the `ad=` option, and checkpointing are described in
-[Computing gradients](gradients.md).
-
-## Pytrees: the state and the parameters
-
-`state=` and `params=` each take an int — one flat `[n]` array, as above — or a
-**template** pytree whose float-array leaves give the shapes and dtypes. The
-equations act on one lane of those pytrees.
-
-For the state, every leaf must be a float array, since every leaf is integrated.
-`y0`, what `rhs` returns, and `ys` all share the structure, so a system with
-named blocks keeps its names:
+`state=` and `params=` each take an int or a **template** pytree those
+float-array leaves give the shapes and dtypes. The equations act on one
+lane of those pytrees.
 
 ```python
 problem = ODEProblem(
@@ -164,135 +123,13 @@ ys["pos"]  # [nt, 3]
 ys["vel"]  # [nt, 3]
 ```
 
-For the parameters, the float-array leaves are the parameters (differentiated,
-in flatten order) and every other leaf (ints, bools, callables, the structure
-itself) is captured by the equations as a constant, its value coming from the
-template. That is what makes a neural ODE ordinary: the network is the
-parameters.
-
-```python
-import equinox as eqx
-import optax
-from diffsol_jax import ODEProblem, solve
-
-net = SomeNeuralNetwork()  # any pytree of weights
-problem = ODEProblem(
-    lambda y, net, t: net(y), state=nstates, params=net, solver="tsit45"
-)
-ys = solve(problem, y0, net, t0, t1)
-```
-
-Only the shapes and dtypes of the parameter leaves are read from the template,
-so `params=jax.eval_shape(make_net, key)` declares the layout without building
-the weights at all. The problem never holds them; each solve passes the current
-ones.
-
-`jax.grad` returns a pytree of the same structure, each leaf's gradient in that
-leaf's own dtype, so optax updates it directly:
-
-```python
-loss = lambda net: jnp.sum((solve(problem, y0, net, t0, t1) - data) ** 2)
-grads = jax.grad(loss)(net)
-updates, opt_state = opt.update(grads, opt_state, net)
-net = optax.apply_updates(net, updates)
-```
-
-To train the initial state together with the weights, put it in the same pytree
-and pass it as both arguments — it is a parameter leaf like any other, and
-passing it as `y0` is what makes it the initial state:
-
-```python
-class Fit(eqx.Module):
-    y0: jax.Array
-    net: eqx.Module
-
-
-v = Fit(y0=jnp.ones(nstates), net=net)
-problem = ODEProblem(lambda y, v, t: v.net(y), state=nstates, params=v)
-ys = solve(problem, v.y0, v, t0, t1)
-grads = jax.grad(lambda v: loss(solve(problem, v.y0, v, t0, t1)))(v)  # a Fit
-```
-
-Two notes on the structure:
-
-- `y0` and `params` must match their templates: same structure, same leaf
-  shapes. Batch with `jax.vmap` over the leaves, never by adding axes to them.
-- the values of the **constant** parameter leaves come from the template, since
-  they are compiled into the callbacks; the matching leaves of what a solve
-  passes are ignored.
-
-## The equations
-
-Every equation takes one lane: `y` (or `v`) is in the state structure, `p` is in
-the parameter structure, and `t` is a scalar. Any traceable JAX code is allowed.
-
-| Argument    | Signature   | Description                                                  |
-| ----------- | ----------- | ------------------------------------------------------------ |
-| `rhs`       | `(y, p, t)` | The right-hand side, returning the state structure.          |
-| `out`       | `(y, p, t)` | Optional: an output returning any pytree, which `ys` then comes back in instead of the state. Its structure is inferred. |
-| `mass`      | `(v, p, t)` | Optional: the mass matrix action `M(t) v`, with `v` in the state structure, linear in `v` and not using `p` — see [DAEs](dae.md). |
-| `algebraic` |             | Optional: a `mass` shortcut for a semi-explicit DAE, an int, a boolean mask, or a pytree of bools matching the state. |
-
-## Solver options
-
-The four options the diffsol solver is built with belong to the problem:
-
-| Argument          | Default            | Description                                                           |
-| ----------------- | ------------------ | --------------------------------------------------------------------- |
-| `solver`          | `"bdf"`            | `"bdf"`, `"esdirk34"`, `"tr_bdf2"` (implicit), `"tsit45"` (explicit). |
-| `dtype`           | follows `jax_enable_x64` | `jnp.float32` or `jnp.float64`, explicit either way -- see [Precision](#precision). |
-| `max_checkpoints` | `8`                | Adjoint checkpoints kept.                                             |
-| `linear_solver`   | `"default"`        | `"lu"` or `"klu"` (with `matrix_type="faer_sparse"`).                 |
-| `matrix_type`     | `"nalgebra_dense"` | `"faer_dense"` or `"faer_sparse"` for larger systems.                 |
-
-The ones that are per solve belong to `solve`:
-
-| Argument       | Default        | Description                                     |
-| -------------- | -------------- | ----------------------------------------------- |
-| `rtol`, `atol` | by dtype       | Solver tolerances: `1e-6` for an `f64` problem, `1e-4` for `f32`. |
-| `max_steps`    | `10000`        | The most time steps one solve may take.         |
-| `ad`           | `"adjoint"`    | Reverse mode: `"adjoint"` or `"forward"`.       |
-
-So comparing the two reverse modes, or tightening a tolerance, needs no second
-problem; changing the solver does (`problem.replace(solver=...)`), because that
-is a second diffsol solver.
-
 ## Precision
 
-A problem's dtype defaults to `float32` if `jax_enable_x64` is off, or
-`float64` once it's on, and runs the solver, its callbacks, and `y0`,
-`params`, `ys`, `t0`, `t1`, `saveat` and the gradients all in that dtype:
+A problem's `dtype` defaults to `float32` if `jax_enable_x64` is off, or `float64`
+once it's on, and runs the solver, its callbacks, and `y0`, `params`, `ys`,
+`t0`, `t1`, `saveat` and the gradients all in that dtype:
 
-```python
-problem = ODEProblem(rhs, state=1, params=2)  # dtype=jnp.float32, implicitly
-ys = solve(problem, y0, p, t0, t1, saveat=ts)  # f32 in, f32 out
-
-jax.config.update("jax_enable_x64", True)
-
-problem = ODEProblem(rhs, state=1, params=2)  # dtype=jnp.float64, implicitly
-ys = solve(problem, y0, p, t0, t1, saveat=ts)  # f64 in, f64 out
-```
-
-To use `float32` with `jax_enable_x64` on, pass `dtype=jnp.float32`
-explicitly. Passing `dtype=jnp.float64` without `jax_enable_x64` raises
-`DiffsolJaxError: dtype=float64 needs jax_enable_x64`.
-
-A value you pass in is cast to the problem's dtype regardless of its own, so an
-`f64` array is accepted by an `f32` problem and narrowed (and vice versa).
-
-`f32` has an eps of 1.2e-7, so `rtol` and `atol` default to `1e-4` for an `f32`
-problem rather than `1e-6`. Around `1e-5` is as tight as `f32` goes: below that
-the forward solve may still manage, but the adjoint's Newton iteration diverges.
-If a gradient fails with "Newton iteration diverged", loosen the tolerance or
-use `float64` -- this gets more likely for a stiff problem at a large batch
-size, where a handful of lanes can be stiffer than the rest.
-
-In exchange, `f32` is substantially faster: roughly 2-5x on both the forward
-solve and the gradient, growing with the batch size and the state size (fewer
-steps at the looser default tolerance, and half the memory traffic per state
-element). See [Benchmarks](benchmarks.md).
-
-## Where to go next
+## Where to Go Next
 
 - [Computing gradients](gradients.md) - the adjoint and forward-sensitivity
   maths.

@@ -1,8 +1,8 @@
 # diffsol-jax
 
-JAX bindings for the Rust-based ordinary differential equations and
-semi-explicit differential algebraic equations solving library
-[diffsol](https://github.com/martinjrobins/diffsol)
+JAX bindings for [diffsol](https://github.com/martinjrobins/diffsol) - a library
+for solving ordinary differential equations and semi-explicit differential
+algebraic written in Rust.
 
 ## Key Features
 
@@ -28,10 +28,6 @@ semi-explicit differential algebraic equations solving library
 ```bash
 pip install "diffsol-jax[cpu]"
 ```
-
-## Documentation
-
-<https://jackbmontgomery.github.io/diffsol-jax/>
 
 ## Quick Example
 

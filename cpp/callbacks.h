@@ -27,6 +27,16 @@ enum CallbackId : int {
   kOutSens,
   kOutAdjoint,
   kOutSensAdjoint,
+  kRoot,
+  kRootJac,
+  kRootSens,
+  kRootAdjoint,
+  kRootSensAdjoint,
+  kReset,
+  kResetJac,
+  kResetSens,
+  kResetAdjoint,
+  kResetSensAdjoint,
   kNumCallbacks,
 };
 

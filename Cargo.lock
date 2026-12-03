@@ -262,9 +262,9 @@ dependencies = [
 
 [[package]]
 name = "diffsol"
-version = "0.20.1"
+version = "0.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07973b0e69f5e4afa9ef49c9e9460c9974347ea85a474b654cbcfd14cb2a994c"
+checksum = "3069e9367bd43146ed0d9cff35c4e24eb61620d24aad95e9fe3df34749b2b56c"
 dependencies = [
  "diffsl",
  "diffsol-la",
@@ -279,9 +279,9 @@ dependencies = [
 
 [[package]]
 name = "diffsol-c"
-version = "0.10.0"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fc9ba26e30b9c92b7f7a6cb1d4f910b3973ad6b9e507dd6157cd47b270c7ab8"
+checksum = "0832eea1ac0055f34cefce49b828fe7825a513d864024d09509125421946e327"
 dependencies = [
  "cbindgen",
  "diffsl",

@@ -55,6 +55,7 @@ class Equations:
     out: Callable | None = None
     nout: int = 0
     mass: Callable | None = None
+    nroots: int = 0
 
     def callbacks(self) -> dict[CallbackId, Callback]:
         return _callbacks(self)

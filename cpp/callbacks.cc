@@ -9,9 +9,11 @@ namespace diffsol_jax {
 namespace {
 
 constexpr const char *kNames[kNumCallbacks] = {
-    "rhs",  "rhs_jac",   "rhs_sens",          "rhs_adjoint", "rhs_sens_adjoint",
-    "init", "init_sens", "init_sens_adjoint", "mass",        "mass_adjoint",
-    "out",  "out_jac",   "out_sens",          "out_adjoint", "out_sens_adjoint",
+    "rhs",   "rhs_jac",   "rhs_sens",   "rhs_adjoint",   "rhs_sens_adjoint",
+    "init",  "init_sens", "init_sens_adjoint", "mass",   "mass_adjoint",
+    "out",   "out_jac",   "out_sens",   "out_adjoint",   "out_sens_adjoint",
+    "root",  "root_jac",  "root_sens",  "root_adjoint",  "root_sens_adjoint",
+    "reset", "reset_jac", "reset_sens", "reset_adjoint", "reset_sens_adjoint",
 };
 
 constexpr int32_t kMissingVariant = 1;
@@ -279,6 +281,18 @@ template <typename T, typename Desc> void FillDesc(CallbackSet *set, Desc *d) {
   d->out_adjoint = has(kOutAdjoint) ? CbMulFn<T, kOutAdjoint> : nullptr;
   d->out_sens_adjoint =
       has(kOutSensAdjoint) ? CbMulFn<T, kOutSensAdjoint> : nullptr;
+  d->root = has(kRoot) ? CbFn<T, kRoot> : nullptr;
+  d->root_jac = has(kRootJac) ? CbMulFn<T, kRootJac> : nullptr;
+  d->root_sens = has(kRootSens) ? CbMulFn<T, kRootSens> : nullptr;
+  d->root_adjoint = has(kRootAdjoint) ? CbMulFn<T, kRootAdjoint> : nullptr;
+  d->root_sens_adjoint =
+      has(kRootSensAdjoint) ? CbMulFn<T, kRootSensAdjoint> : nullptr;
+  d->reset = has(kReset) ? CbFn<T, kReset> : nullptr;
+  d->reset_jac = has(kResetJac) ? CbMulFn<T, kResetJac> : nullptr;
+  d->reset_sens = has(kResetSens) ? CbMulFn<T, kResetSens> : nullptr;
+  d->reset_adjoint = has(kResetAdjoint) ? CbMulFn<T, kResetAdjoint> : nullptr;
+  d->reset_sens_adjoint =
+      has(kResetSensAdjoint) ? CbMulFn<T, kResetSensAdjoint> : nullptr;
   d->user_data = set;
   d->free_user_data = nullptr;
 }

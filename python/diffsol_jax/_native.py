@@ -40,7 +40,7 @@ class _Api(c.Structure):
         (
             "model_new",
             c.CFUNCTYPE(
-                c.c_int64, *([c.c_size_t] * 3 + [c.c_int32] * 4 + [c.c_size_t] + _ERR)
+                c.c_int64, *([c.c_size_t] * 4 + [c.c_int32] * 4 + [c.c_size_t] + _ERR)
             ),
         ),
         ("model_free", c.CFUNCTYPE(None, c.c_int64)),
@@ -166,6 +166,7 @@ class Model:
             eq.nstates,
             eq.nparams,
             eq.nout,
+            eq.nroots,
             DTYPE_CODES[eq.dtype],
             one_of("matrix_type", matrix_type, MATRIX_TYPES),
             one_of("linear_solver", linear_solver, LINEAR_SOLVERS),

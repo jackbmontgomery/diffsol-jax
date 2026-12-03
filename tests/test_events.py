@@ -108,6 +108,58 @@ def test_pytree_state_events():
     np.testing.assert_allclose(ys["v"][:, 0], expected[:, 1], rtol=1e-6, atol=1e-8)
 
 
+def finite_difference(f, x, eps=1e-6):
+    basis = jnp.eye(x.shape[0])
+    return jnp.array([(f(x + eps * e) - f(x - eps * e)) / (2 * eps) for e in basis])
+
+
+def test_grad_through_events_matches_analytic():
+    def last(y0, p):
+        return dosing(y0, p)[-1, 0]
+
+    dy0, dp = jax.grad(last, argnums=(0, 1))(Y0, A)
+    y_last = last(Y0, A)
+    np.testing.assert_allclose(dy0, y_last / Y0, rtol=1e-4)
+    np.testing.assert_allclose(dp, -float(T1) * y_last, rtol=1e-4)
+    np.testing.assert_allclose(
+        finite_difference(lambda y0: last(y0, A), Y0), dy0, rtol=1e-4
+    )
+    np.testing.assert_allclose(
+        finite_difference(lambda p: last(Y0, p), A), dp, rtol=1e-4
+    )
+
+
+def test_jacfwd_through_events_matches_grad():
+    def last(y0, p):
+        return dosing(y0, p)[-1, 0]
+
+    g = jax.grad(last, argnums=(0, 1))(Y0, A)
+    j = jax.jacfwd(last, argnums=(0, 1))(Y0, A)
+    np.testing.assert_allclose(j[0], g[0], rtol=1e-12)
+    np.testing.assert_allclose(j[1], g[1], rtol=1e-12)
+
+
+def test_grad_bouncing_ball_matches_finite_differences():
+    problem = ODEProblem(
+        lambda y, p, t: jnp.array([y[1], -p[0]]),
+        state=2,
+        params=2,
+        root=lambda y, p, t: jnp.where(y[1] < 0, y[0], 1.0),
+        reset=lambda y, p, t: jnp.array([y[0], -p[1] * y[1]]),
+        dtype=jnp.float64,
+    )
+    y0 = jnp.array([1.0, 0.0])
+
+    def final_height(p):
+        ys = solve(problem, y0, p, 0.0, BALL_T[-1], saveat=BALL_T, **TOL)
+        return ys[-1, 0]
+
+    grad = jax.grad(final_height)(BALL_P)
+    np.testing.assert_allclose(
+        finite_difference(final_height, BALL_P), grad, rtol=1e-4
+    )
+
+
 def test_root_without_reset_raises():
     with pytest.raises(DiffsolJaxError, match="root and reset together"):
         ODEProblem(lambda y, p, t: -y, state=1, params=1, root=lambda y, p, t: y[0])

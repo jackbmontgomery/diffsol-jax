@@ -1,6 +1,9 @@
 import argparse
-import ctypes as c
 import json
+import os
+import platform
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -13,9 +16,6 @@ from diffsol_jax import ODEProblem, solve
 jax.config.update("jax_enable_x64", True)
 
 RTOL, ATOL = 1e-6, 1e-8
-SOLVER_IDS = {"bdf": 0, "esdirk34": 1, "tr_bdf2": 2, "tsit45": 3}
-
-# ---- models -----------------------------------------------------------------------------------
 
 
 def robertson_rhs(x, p, t):
@@ -30,8 +30,8 @@ def robertson_rhs(x, p, t):
 
 
 def lv_rhs(x, p, t):
-    a, b, c_, d = p
-    return jnp.array([a * x[0] - b * x[0] * x[1], c_ * x[0] * x[1] - d * x[1]])
+    a, b, c, d = p
+    return jnp.array([a * x[0] - b * x[0] * x[1], c * x[0] * x[1] - d * x[1]])
 
 
 def osc_rhs(x, p, t):
@@ -39,42 +39,14 @@ def osc_rhs(x, p, t):
     n = x.shape[0] // 2
     q, v = x[:n], x[n:]
     qe = jnp.concatenate([jnp.zeros(1), q, jnp.zeros(1)])  # fixed ends
-    d = qe[1:] - qe[:-1]  # d[i] = q_{i+1} - q_i
+    d = qe[1:] - qe[:-1]
     f = k * d + beta * d**3
     return jnp.concatenate([v, f[1:] - f[:-1] - damp * v])
 
 
 def osc_init(n):
-    """A narrow bump in the middle: it excites the fast modes too, so the solve has several
-    periods for any N (the lowest mode alone is very slow for large N)."""
     i = np.arange(1, n + 1)
-    q0 = np.exp(-((i - (n + 1) / 2) ** 2))
-    return np.concatenate([q0, np.zeros(n)])
-
-
-def osc_diffsl(n):
-    """diffsl code with N-vectors. Only the sizes (integer literals in the ranges) and the
-    initial values depend on N.
-
-    D (N+1 x N) gives the differences d_i = q_{i+1} - q_i with the fixed ends, and G (N x N+1)
-    gives g_i = f_{i+1} - f_i. Notes on diffsl: `a..b` excludes `b`, and two `..` ranges make a
-    diagonal (two `:` ranges make a dense block); an index that is not in the output is summed
-    over the whole expression, so each matrix-vector product is in its own tensor (in
-    `G_ij * f_j - damp * v_i`, the term `damp * v_i` would be summed N+1 times)."""
-    q0 = ", ".join(repr(float(x)) for x in osc_init(n)[:n])
-    return f"""
-in_i {{ ks = 1.0, beta = 0.1, damp = 0.05 }}
-D_ij {{ (0..{n}, 0..{n}): 1.0, (1..{n + 1}, 0..{n}): -1.0 }}
-G_ij {{ (0..{n}, 1..{n + 1}): 1.0, (0..{n}, 0..{n}): -1.0 }}
-q0_i {{ {q0} }}
-u_i {{ (0:{n}): q = q0_i, ({n}:{2 * n}): v = 0.0 }}
-d_i {{ D_ij * q_j }}
-f_i {{ ks * d_i + beta * pow(d_i, 3) }}
-g_i {{ G_ij * f_j }}
-a_i {{ g_i - damp * v_i }}
-F_i {{ v_i, a_i }}
-out_i {{ q_i, v_i }}
-""".encode()
+    return np.concatenate([np.exp(-((i - (n + 1) / 2) ** 2)), np.zeros(n)])
 
 
 def lane_scale(B):
@@ -93,15 +65,10 @@ def models(oscillator_sizes):
             ),
             "t_eval": np.concatenate([[0.0], np.logspace(-4, 4, 40)]),
             "solver": "bdf",
-            "diffrax_solver": diffrax.Kvaerno5(),
+            "diffrax_solver": lambda: diffrax.Kvaerno5(),
             "dt0": 1e-6,
-            "diffsl": b"""
-in_i { k1 = 0.04, k2 = 30000000.0, k3 = 10000.0 }
-u_i { x = 1.0, y = 0.0, z = 0.0 }
-F_i { -k1 * x + k3 * y * z, k1 * x - k2 * y * y - k3 * y * z, k2 * y * y }
-out_i { x, y, z }
-""",
-            "native": ("robertson_desc", None),
+            "label": "Robertson (stiff)",
+            "methods": "bdf / Kvaerno5",
         },
         "lotka_volterra": {
             "nstates": 2,
@@ -119,15 +86,10 @@ out_i { x, y, z }
             ),
             "t_eval": np.linspace(0.0, 20.0, 41),
             "solver": "tsit45",
-            "diffrax_solver": diffrax.Tsit5(),
+            "diffrax_solver": lambda: diffrax.Tsit5(),
             "dt0": None,
-            "diffsl": b"""
-in_i { a = 1.5, b = 1.0, c = 0.1, d = 3.0 }
-u_i { x = 10.0, y = 5.0 }
-F_i { a * x - b * x * y, c * x * y - d * y }
-out_i { x, y }
-""",
-            "native": ("lotka_volterra_desc", None),
+            "label": "Lotka-Volterra",
+            "methods": "tsit45 / Tsit5",
         },
     }
     for n in oscillator_sizes:
@@ -141,19 +103,15 @@ out_i { x, y }
             ),
             "t_eval": np.linspace(0.0, 20.0, 41),
             "solver": "tsit45",
-            "diffrax_solver": diffrax.Tsit5(),
+            "diffrax_solver": lambda: diffrax.Tsit5(),
             "dt0": None,
-            "diffsl": osc_diffsl(n),
-            "native": ("oscillators_desc", n),
+            "label": f"oscillators N={n}",
+            "methods": "tsit45 / Tsit5",
         }
     return out
 
 
-# ---- timing -----------------------------------------------------------------------------------
-
-
-def bench(fn, budget=1.0, min_runs=3, max_runs=20):
-    """The median time of `fn`, after one warm-up run (which also compiles)."""
+def timings(fn, budget=1.0, min_runs=5, max_runs=20):
     fn()
     times = []
     start = time.perf_counter()
@@ -163,365 +121,282 @@ def bench(fn, budget=1.0, min_runs=3, max_runs=20):
         t0 = time.perf_counter()
         fn()
         times.append(time.perf_counter() - t0)
-    return float(np.median(times))
+    q1, med, q3 = np.percentile(times, [25, 50, 75])
+    return {"median": float(med), "iqr": float(q3 - q1), "runs": len(times)}
 
 
-# ---- diffsol-c through ctypes -----------------------------------------------------------------
-
-
-class DiffsolC:
-    def __init__(self, path, native_path):
-        lib = self.lib = c.CDLL(path)
-        self.native = c.CDLL(native_path)
-        vp, sz, dp = c.c_void_p, c.c_size_t, c.POINTER(c.c_double)
-        lib.diffsol_ode_new_jit.argtypes = [c.c_char_p] + [c.c_int32] * 4
-        lib.diffsol_ode_new_jit.restype = vp
-        lib.diffsol_jit_backend_type_count.restype = sz
-        lib.diffsol_jit_backend_type_name.argtypes = [c.c_int32]
-        lib.diffsol_jit_backend_type_name.restype = c.c_char_p
-        lib.diffsol_ode_new_callbacks_f64.argtypes = [
-            vp,
-            c.c_int32,
-            c.c_int32,
-            c.c_int32,
-            sz,
-        ]
-        lib.diffsol_ode_new_callbacks_f64.restype = vp
-        lib.diffsol_ode_set_rtol.argtypes = lib.diffsol_ode_set_atol.argtypes = [
-            vp,
-            c.c_double,
-        ]
-        lib.diffsol_ode_solve_dense.argtypes = [vp, dp, sz, sz, dp, sz, c.POINTER(vp)]
-        lib.diffsol_ode_solve_vjp_fwd.argtypes = [vp, dp, sz, sz, dp, sz] + [
-            c.POINTER(vp)
-        ] * 2
-        lib.diffsol_ode_solve_vjp_bkwd.argtypes = [
-            vp,
-            vp,
-            dp,
-            sz,
-            sz,
-            sz,
-            c.POINTER(vp),
-        ]
-        lib.diffsol_solution_wrapper_get_ys.argtypes = [vp, c.POINTER(vp)]
-        lib.diffsol_tensor_ptr.argtypes = [vp]
-        lib.diffsol_tensor_ptr.restype = c.POINTER(c.c_double)
-        for f in (
-            "diffsol_solution_wrapper_free",
-            "diffsol_vjp_checkpoint_free",
-            "diffsol_tensor_free",
-            "diffsol_ode_free",
-        ):
-            getattr(lib, f).argtypes = [vp]
-        lib.diffsol_error.restype = c.c_char_p
-        self.native.desc_size.restype = sz
-        self.native.robertson_desc.argtypes = [vp]
-        self.native.lotka_volterra_desc.argtypes = [vp]
-        self.native.oscillators_desc.argtypes = [vp, c.POINTER(sz)]
-        self._keep = []
-
-    def check(self, rc):
-        if rc != 0:
-            raise RuntimeError(self.lib.diffsol_error().decode())
-
-    def _ode(self, ode):
-        if not ode:
-            raise RuntimeError(self.lib.diffsol_error().decode())
-        self.lib.diffsol_ode_set_rtol(ode, RTOL)
-        self.lib.diffsol_ode_set_atol(ode, ATOL)
-        return ode
-
-    def jit_backend(self, name):
-        """The ids are fixed; a backend that is not in the build has no name (NULL)."""
-        for i in range(self.lib.diffsol_jit_backend_type_count()):
-            n = self.lib.diffsol_jit_backend_type_name(i)
-            if n is not None and n.decode() == name:
-                return i
-        raise RuntimeError(f"diffsol-c has no '{name}' JIT backend")
-
-    def diffsl_ode(self, code, solver):
-        backend = self.jit_backend("llvm")
-        return self._ode(
-            self.lib.diffsol_ode_new_jit(code, backend, 0, 0, SOLVER_IDS[solver])
-        )
-
-    def native_ode(self, native, solver, B):
-        fn, n = native
-        desc = c.create_string_buffer(self.native.desc_size())
-        if n is None:
-            getattr(self.native, fn)(desc)
-        else:
-            n_ref = c.c_size_t(n)
-            self._keep.append(n_ref)  # user_data: must outlive the ODE
-            getattr(self.native, fn)(desc, c.byref(n_ref))
-        return self._ode(
-            self.lib.diffsol_ode_new_callbacks_f64(desc, 0, 0, SOLVER_IDS[solver], B)
-        )
-
-    @staticmethod
-    def ptr(a):
-        return a.ctypes.data_as(c.POINTER(c.c_double))
-
-    def solve(self, ode, p, t_eval, lanes, nout):
-        """ys [lanes, nt, nout]."""
-        lib, sol, ys = self.lib, c.c_void_p(), c.c_void_p()
-        nt = len(t_eval)
-        self.check(
-            lib.diffsol_ode_solve_dense(
-                ode, self.ptr(p), p.shape[-1], lanes, self.ptr(t_eval), nt, c.byref(sol)
-            )
-        )
-        self.check(lib.diffsol_solution_wrapper_get_ys(sol, c.byref(ys)))
-        out = np.ctypeslib.as_array(
-            lib.diffsol_tensor_ptr(ys), (lanes * nt * nout,)
-        ).copy()
-        lib.diffsol_tensor_free(ys)
-        lib.diffsol_solution_wrapper_free(sol)
-        return out.reshape(lanes, nt, nout)
-
-    def grad(self, ode, p, t_eval, lanes, nout):
-        """The gradient of sum(ys[..., 0]): [lanes, nparams]."""
-        lib = self.lib
-        sol, ckpt, grad = c.c_void_p(), c.c_void_p(), c.c_void_p()
-        nt, npar = len(t_eval), p.shape[-1]
-        self.check(
-            lib.diffsol_ode_solve_vjp_fwd(
-                ode,
-                self.ptr(p),
-                npar,
-                lanes,
-                self.ptr(t_eval),
-                nt,
-                c.byref(sol),
-                c.byref(ckpt),
-            )
-        )
-        dgdu = np.zeros((lanes, nt, nout))
-        dgdu[..., 0] = 1.0
-        self.check(
-            lib.diffsol_ode_solve_vjp_bkwd(
-                ode, ckpt, self.ptr(dgdu), nout, nt, lanes, c.byref(grad)
-            )
-        )
-        out = np.ctypeslib.as_array(
-            lib.diffsol_tensor_ptr(grad), (lanes * npar,)
-        ).copy()
-        lib.diffsol_tensor_free(grad)
-        lib.diffsol_vjp_checkpoint_free(ckpt)
-        lib.diffsol_solution_wrapper_free(sol)
-        return out.reshape(lanes, npar)
-
-
-# ---- one model --------------------------------------------------------------------------------
-
-
-# callback calls per step, to estimate the number of steps from the measured callback count
-CALLS_PER_STEP = {"bdf": 1, "esdirk34": 3, "tr_bdf2": 2, "tsit45": 6}
-# state vectors per step in a VJP tape (an over-estimate: the state, its derivative and the
-# stages), for the memory estimate
-VECTORS_PER_STEP = 10
-
-
-def tape_gib(ncalls, solver, nstates, B):
-    steps = ncalls / CALLS_PER_STEP[solver]
-    return steps * VECTORS_PER_STEP * nstates * B * 8 / 2**30
-
-
-def run_model(name, m, lanes, dc, max_tape_gib, out):
-    nst, npar, t_eval = m["nstates"], m["nparams"], m["t_eval"]
-    t_jax = jnp.asarray(t_eval)
+def diffsol_jax_fns(m, B):
+    t_eval = jnp.asarray(m["t_eval"])
     y0 = jnp.asarray(m["y0"])
     problem = ODEProblem(
         m["rhs"],
-        state=nst,
-        params=npar,
+        state=m["nstates"],
+        params=m["nparams"],
         solver=m["solver"],
-        # one checkpoint: the registry is cleared after each gradient timing anyway
-        max_checkpoints=1,
-        # the native C, diffsl and diffrax comparisons below are all f64
+        max_checkpoints=1,  # cleared after each gradient timing anyway
         dtype=jnp.float64,
     )
 
-    def diffsol_solve(p, t):
-        # p is [B, npar]: a vmapped axis of the parameters is lanes of one batched solve
+    def run(p):
         return jax.vmap(
-            lambda q: solve(problem, y0, q, t[0], t[-1], saveat=t, rtol=RTOL, atol=ATOL)
+            lambda q: solve(
+                problem,
+                y0,
+                q,
+                t_eval[0],
+                t_eval[-1],
+                saveat=t_eval,
+                rtol=RTOL,
+                atol=ATOL,
+            )
         )(p)
 
-    jax_solve = jax.jit(diffsol_solve)
-    jax_grad = jax.jit(jax.grad(lambda p: diffsol_solve(p, t_jax)[..., 0].sum()))
+    grad = jax.jit(jax.grad(lambda p: run(p)[..., 0].sum()))
 
-    def dfx_one(p):
+    def grad_and_clear(p):
+        g = grad(p)
+        g.block_until_ready()
+        problem.clear_checkpoints()
+        return g
+
+    return jax.jit(run), grad_and_clear
+
+
+def diffrax_fns(m, B):
+    t_eval = jnp.asarray(m["t_eval"])
+    y0 = jnp.asarray(m["y0"])
+
+    def one(p):
         sol = diffrax.diffeqsolve(
             diffrax.ODETerm(lambda t, y, args: m["rhs"](y, args, t)),
-            m["diffrax_solver"],
-            t0=float(t_eval[0]),
-            t1=float(t_eval[-1]),
+            m["diffrax_solver"](),
+            t0=float(m["t_eval"][0]),
+            t1=float(m["t_eval"][-1]),
             dt0=m["dt0"],
             y0=y0,
             args=p,
-            saveat=diffrax.SaveAt(ts=t_jax),
+            saveat=diffrax.SaveAt(ts=t_eval),
             stepsize_controller=diffrax.PIDController(rtol=RTOL, atol=ATOL),
             max_steps=200_000,
         )
-        return sol.ys, sol.stats["num_steps"]
+        return sol.ys
 
-    dfx_solve = jax.jit(lambda P: jax.vmap(dfx_one)(P)[0])
-    dfx_steps = jax.jit(lambda P: jax.vmap(dfx_one)(P)[1])
-    dfx_grad = jax.jit(jax.grad(lambda P: jax.vmap(dfx_one)(P)[0][..., 0].sum()))
-
-    diffsl = dc.diffsl_ode(m["diffsl"], m["solver"])
-    rows = []
-    for B in lanes:
-        p = np.ascontiguousarray(m["params"](B))  # [B, npar]
-        pj = jnp.asarray(p)
-
-        ys = np.asarray(jax_solve(pj, t_jax))  # [B, nt, nst]
-        t_js = bench(lambda: jax_solve(pj, t_jax).block_until_ready())
-        problem.callback_stats(B, reset=True)
-        jax_solve(pj, t_jax).block_until_ready()
-        ncalls, _, _ = problem.callback_stats(B, reset=True)
-        # a VJP tape (and the diffrax checkpoints) can be several GiB for many lanes and states:
-        # skip the gradients above the limit (a run with a 16 GiB machine crashed)
-        est = tape_gib(ncalls, m["solver"], nst, B)
-        do_grad = est <= max_tape_gib
-        if not do_grad:
-            print(
-                f"{name} B={B}: gradients skipped, estimated tape {est:.1f} GiB > "
-                f"--max-tape-gib {max_tape_gib}",
-                flush=True,
-            )
-        nan = float("nan")
-        g_jax, t_jg = None, nan
-        if do_grad:
-            g_jax = np.asarray(jax_grad(pj))
-            t_jg = bench(lambda: jax_grad(pj).block_until_ready())
-            problem.clear_checkpoints()
-
-        nat = dc.native_ode(m["native"], m["solver"], B)
-        ys_nat = dc.solve(nat, p, t_eval, B, nst)
-        t_ns = bench(lambda: dc.solve(nat, p, t_eval, B, nst))
-        g_nat, t_ng = None, nan
-        if do_grad:
-            g_nat = dc.grad(nat, p, t_eval, B, nst)
-            t_ng = bench(lambda: dc.grad(nat, p, t_eval, B, nst))
-        dc.lib.diffsol_ode_free(nat)
-
-        ys_dsl = np.stack(
-            [dc.solve(diffsl, p[b].copy(), t_eval, 1, nst)[0] for b in range(B)]
-        )
-        t_ds = bench(
-            lambda: [dc.solve(diffsl, p[b].copy(), t_eval, 1, nst) for b in range(B)]
-        )
-        t_dg = nan
-        if do_grad:
-            t_dg = bench(
-                lambda: [dc.grad(diffsl, p[b].copy(), t_eval, 1, nst) for b in range(B)]
-            )
-
-        ys_dfx = np.asarray(dfx_solve(pj))
-        nsteps = int(np.max(dfx_steps(pj)))
-        t_xs = bench(lambda: dfx_solve(pj).block_until_ready())
-        t_xg = bench(lambda: dfx_grad(pj).block_until_ready()) if do_grad else nan
-
-        scale = float(np.max(np.abs(ys)))
-        gscale = float(np.max(np.abs(g_jax))) if do_grad else nan
-        row = {
-            "model": name,
-            "B": B,
-            "solve": {"jax": t_js, "native": t_ns, "diffsl": t_ds, "diffrax": t_xs},
-            "grad": {"jax": t_jg, "native": t_ng, "diffsl": t_dg, "diffrax": t_xg},
-            "callbacks_per_solve": ncalls,
-            "diffrax_steps": nsteps,
-            # agreement with diffsol-jax, relative to max |y| and max |grad|
-            "ys_diff": {
-                "native": float(np.max(np.abs(ys_nat - ys))) / scale,
-                "diffsl": float(np.max(np.abs(ys_dsl - ys))) / scale,
-                "diffrax": float(np.max(np.abs(ys_dfx - ys))) / scale,
-            },
-            "grad_diff_native": (
-                float(np.max(np.abs(g_nat - g_jax.reshape(B, npar)))) / gscale
-                if do_grad
-                else nan
-            ),
-            "tape_gib_estimate": est,
-        }
-        rows.append(row)
-        # one line per row at once, so a crash does not lose the finished rows
-        out.write(json.dumps(row) + "\n")
-        out.flush()
-        s, g, d = row["solve"], row["grad"], row["ys_diff"]
-        print(
-            f"{name:16s} B={B:5d} | solve ms: jax {s['jax'] * 1e3:8.2f} native "
-            f"{s['native'] * 1e3:8.2f} diffsl {s['diffsl'] * 1e3:8.2f} diffrax {s['diffrax'] * 1e3:8.2f}"
-            f" | grad ms: jax {g['jax'] * 1e3:8.2f} native {g['native'] * 1e3:8.2f} diffsl "
-            f"{g['diffsl'] * 1e3:8.2f} diffrax {g['diffrax'] * 1e3:8.2f} | callbacks {ncalls}, "
-            f"diffrax steps {nsteps} | ys diff: native {d['native']:.1e} diffsl "
-            f"{d['diffsl']:.1e} diffrax {d['diffrax']:.1e}; grad diff native "
-            f"{row['grad_diff_native']:.1e}",
-            flush=True,
-        )
-    dc.lib.diffsol_ode_free(diffsl)
-    return rows
+    return (
+        jax.jit(lambda p: jax.vmap(one)(p)),
+        jax.jit(jax.grad(lambda p: jax.vmap(one)(p)[..., 0].sum())),
+    )
 
 
-def markdown(rows):
-    out = [
-        "| model | B | diffsol-jax | native C | diffsl | diffrax | diffsol-jax grad "
-        "| native C grad | diffsl grad | diffrax grad |",
-        "|---|---|---|---|---|---|---|---|---|---|",
-    ]
+FNS = {"diffsol_jax": diffsol_jax_fns, "diffrax": diffrax_fns}
 
-    def ms(x):
-        return "skipped" if x != x else f"{x * 1e3:.3g}"
 
+def time_cell(library, name, m, B):
+    p = jnp.asarray(np.ascontiguousarray(m["params"](B)))
+    run, grad = FNS[library](m, B)
+    row = {"library": library, "model": name, "B": B}
+    row["solve"] = timings(lambda: run(p).block_until_ready())
+    try:
+        row["grad"] = timings(lambda: grad(p).block_until_ready())
+    except (RuntimeError, MemoryError, jax.errors.JaxRuntimeError) as e:
+        row["grad"] = None
+        row["grad_error"] = type(e).__name__
+    return row
+
+
+def check_cell(name, m, B):
+    p = jnp.asarray(np.ascontiguousarray(m["params"](B)))
+    ys = np.asarray(FNS["diffsol_jax"](m, B)[0](p))
+    ys_dfx = np.asarray(FNS["diffrax"](m, B)[0](p))
+    return {
+        "model": name,
+        "B": B,
+        "ys_reldiff": float(np.max(np.abs(ys_dfx - ys)) / np.max(np.abs(ys))),
+    }
+
+
+def environment():
+    import importlib.metadata as md
+
+    def version(pkg):
+        try:
+            return md.version(pkg)
+        except md.PackageNotFoundError:
+            return None
+
+    def git(*args):
+        try:
+            return subprocess.run(
+                ["git", *args],
+                cwd=Path(__file__).resolve().parent,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return None
+
+    cpu = platform.processor() or platform.machine()
+    if sys.platform == "linux":
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    elif sys.platform == "darwin":
+        cpu = subprocess.run(
+            ["sysctl", "-n", "machdep.cpu.brand_string"],
+            check=False,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    return {
+        "date": time.strftime("%Y-%m-%d"),
+        "cpu": cpu,
+        "cpus": os.cpu_count(),
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "rtol": RTOL,
+        "atol": ATOL,
+        "versions": {p: version(p) for p in ("jax", "jaxlib", "diffrax")},
+        "diffsol_jax_commit": git("rev-parse", "--short", "HEAD"),
+        "diffsol_jax_dirty": bool(git("status", "--porcelain")),
+    }
+
+
+def markdown(rows, checks, all_models):
+    def ms(cell):
+        if cell is None:
+            return "n/a"
+        t = cell["median"] * 1e3
+        out = f"{t:.0f}" if t >= 100 else f"{t:.3g}"
+        # flag a cell whose spread is wide enough that the median means little
+        if cell["median"] > 0 and cell["iqr"] / cell["median"] > 0.15:
+            out += " *"
+        return out
+
+    def faster(a, b):
+        """Which of diffsol-jax (`a`) and diffrax (`b`) won, and by how much."""
+        if a is None or b is None or 0 in (a["median"], b["median"]):
+            return "n/a"
+        r = b["median"] / a["median"]
+        if 0.9 < r < 1.1:
+            return "~equal"
+        return f"{r:.2g}x" if r > 1 else f"diffrax {1 / r:.2g}x"
+
+    by = {(r["library"], r["model"], r["B"]): r for r in rows}
+    seen = []
     for r in rows:
-        s, g = r["solve"], r["grad"]
+        if (r["model"], r["B"]) not in seen:
+            seen.append((r["model"], r["B"]))
+
+    out = [
+        "| model | methods | B | solve | diffrax | faster | grad | diffrax | faster |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for model, B in seen:
+        j, d = by.get(("diffsol_jax", model, B)), by.get(("diffrax", model, B))
+        if j is None or d is None:
+            continue
+        m = all_models[model]
         out.append(
-            f"| {r['model']} | {r['B']} | {ms(s['jax'])} | {ms(s['native'])} "
-            f"| {ms(s['diffsl'])} | {ms(s['diffrax'])} | {ms(g['jax'])} | {ms(g['native'])} "
-            f"| {ms(g['diffsl'])} | {ms(g['diffrax'])} |"
+            f"| {m['label']} | {m['methods']} | {B} | {ms(j['solve'])} | {ms(d['solve'])} "
+            f"| {faster(j['solve'], d['solve'])} | {ms(j['grad'])} | {ms(d['grad'])} "
+            f"| {faster(j['grad'], d['grad'])} |"
         )
+    out.append("")
+    out.append("Agreement of the two solutions, relative to the scale of the solution:")
+    out.append("")
+    for c in checks:
+        out.append(f"- {all_models[c['model']]['label']}: {c['ys_reldiff']:.1e}")
     return "\n".join(out)
+
+
+def report(data, all_models):
+    env = data["environment"]
+    print(markdown(data["timings"], data["checks"], all_models))
+    print()
+    print(f"{env['cpu']}, {env['cpus']} CPUs, {env['platform']}")
+    print(
+        f"{env['date']}, diffsol-jax {env['diffsol_jax_commit']}, "
+        f"jax {env['versions']['jax']}, diffrax {env['versions']['diffrax']}"
+    )
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("libdiffsol_c")
-    ap.add_argument("libmodels_native")
+    ap.add_argument(
+        "--cell",
+        nargs=3,
+        metavar=("KIND", "MODEL", "B"),
+        help="run one cell and print its JSON: KIND is a library name, or 'check'",
+    )
     ap.add_argument("--models", default="robertson,lotka_volterra,oscillators")
     ap.add_argument("--lanes", default="1,64,1024")
-    ap.add_argument("--oscillators", default="4,32,256", help="the values of N")
+    ap.add_argument("--oscillators", default="4,32", help="the values of N")
     ap.add_argument(
-        "--max-tape-gib",
-        type=float,
-        default=2.0,
-        help="skip the gradients if the estimated VJP tape is larger (GiB)",
+        "--check-at", type=int, default=64, help="the B to check accuracy at"
     )
+    ap.add_argument("--out", default="bench/results.json")
     ap.add_argument(
-        "--out",
-        default=str(
-            Path(__file__).resolve().parents[1] / "build" / "bench_results.jsonl"
-        ),
-        help="append one JSON line per result row",
+        "--render",
+        metavar="RESULTS_JSON",
+        help="print the table from a previous run instead of measuring again",
     )
     args = ap.parse_args()
-    lanes = [int(x) for x in args.lanes.split(",")]
+
     sizes = [int(x) for x in args.oscillators.split(",")]
     all_models = models(sizes)
+
+    if args.render:
+        report(json.loads(Path(args.render).read_text()), all_models)
+        return
+
+    if args.cell:
+        kind, name, B = args.cell[0], args.cell[1], int(args.cell[2])
+        m = all_models[name]
+        row = check_cell(name, m, B) if kind == "check" else time_cell(kind, name, m, B)
+        print(json.dumps(row))
+        return
+
     names = []
     for name in args.models.split(","):
         names += (
             [f"oscillators_{n}" for n in sizes] if name == "oscillators" else [name]
         )
-    dc = DiffsolC(args.libdiffsol_c, args.libmodels_native)
-    rows = []
-    with open(args.out, "a") as out:
-        for name in names:
-            rows += run_model(name, all_models[name], lanes, dc, args.max_tape_gib, out)
-    print()
-    print(markdown(rows))
+    lanes = [int(x) for x in args.lanes.split(",")]
+
+    cells = [("check", n, args.check_at) for n in names]
+    for name in names:
+        for B in lanes:
+            for library in FNS:
+                cells.append((library, name, B))
+
+    rows, checks = [], []
+    for kind, name, B in cells:
+        label = f"{kind} {name} B={B}"
+        print(f"{label:48s}", end="", flush=True)
+        proc = subprocess.run(
+            [sys.executable, __file__, "--cell", kind, name, str(B)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            tail = proc.stderr.strip().splitlines()
+            print(f"failed: {tail[-1] if tail else proc.returncode}")
+            continue
+        row = json.loads(proc.stdout.strip().splitlines()[-1])
+        (checks if kind == "check" else rows).append(row)
+        if kind == "check":
+            print(f"rel diff {row['ys_reldiff']:.1e}")
+        else:
+            g = "n/a" if row["grad"] is None else f"{row['grad']['median'] * 1e3:.3g}"
+            print(f"solve {row['solve']['median'] * 1e3:8.3g} ms   grad {g:>8} ms")
+
+    data = {"environment": environment(), "timings": rows, "checks": checks}
+    Path(args.out).write_text(json.dumps(data, indent=2))
+    print(f"\nwrote {args.out}\n")
+    report(data, all_models)
 
 
 if __name__ == "__main__":

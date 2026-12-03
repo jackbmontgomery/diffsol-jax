@@ -1,0 +1,402 @@
+{
+  "environment": {
+    "date": "2026-11-29",
+    "cpu": "AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics",
+    "cpus": 16,
+    "platform": "Linux-6.18.56-x86_64-with-glibc2.42",
+    "python": "3.13.16",
+    "rtol": 1e-06,
+    "atol": 1e-08,
+    "versions": {
+      "jax": "0.12.0.1",
+      "jaxlib": "0.12.0.1",
+      "diffrax": "0.7.2"
+    },
+    "diffsol_jax_commit": "efe9ec4",
+    "diffsol_jax_dirty": true
+  },
+  "timings": [
+    {
+      "library": "diffsol_jax",
+      "model": "robertson",
+      "B": 1,
+      "solve": {
+        "median": 0.000771930514019914,
+        "iqr": 2.1306746930349618e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.0034216719795949757,
+        "iqr": 0.00011056699440814555,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "robertson",
+      "B": 1,
+      "solve": {
+        "median": 0.005441789995529689,
+        "iqr": 0.00022622151300311089,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.025976952980272472,
+        "iqr": 0.0013471019701682962,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "robertson",
+      "B": 64,
+      "solve": {
+        "median": 0.0022544930106960237,
+        "iqr": 3.0336494091898203e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.017304403489106335,
+        "iqr": 0.0009998322639148682,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "robertson",
+      "B": 64,
+      "solve": {
+        "median": 0.06432350601244252,
+        "iqr": 0.00212957776238909,
+        "runs": 16
+      },
+      "grad": {
+        "median": 0.31485967501066625,
+        "iqr": 0.004535393003607169,
+        "runs": 5
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "robertson",
+      "B": 1024,
+      "solve": {
+        "median": 0.032933310998487286,
+        "iqr": 0.0017790114943636581,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.16287681501125917,
+        "iqr": 0.023075842997059226,
+        "runs": 7
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "robertson",
+      "B": 1024,
+      "solve": {
+        "median": 0.9604296920006163,
+        "iqr": 0.007097305002389476,
+        "runs": 5
+      },
+      "grad": {
+        "median": 3.8164507350011263,
+        "iqr": 0.08510431498871185,
+        "runs": 5
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "lotka_volterra",
+      "B": 1,
+      "solve": {
+        "median": 0.0022884240024723113,
+        "iqr": 4.969322617398575e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.006574557497515343,
+        "iqr": 0.0002690747714950703,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "lotka_volterra",
+      "B": 1,
+      "solve": {
+        "median": 7.048151746857911e-05,
+        "iqr": 7.43985001463443e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.0002547665062593296,
+        "iqr": 8.708739187568426e-06,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "lotka_volterra",
+      "B": 64,
+      "solve": {
+        "median": 0.004450945009011775,
+        "iqr": 0.00014410125731956214,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.023725139995804057,
+        "iqr": 0.0008104422377073206,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "lotka_volterra",
+      "B": 64,
+      "solve": {
+        "median": 0.001711767996312119,
+        "iqr": 6.987100641708821e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.009585648993379436,
+        "iqr": 0.0007911807551863603,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "lotka_volterra",
+      "B": 1024,
+      "solve": {
+        "median": 0.05389862201991491,
+        "iqr": 0.002489888487616554,
+        "runs": 19
+      },
+      "grad": {
+        "median": 0.1664881604956463,
+        "iqr": 0.006932463496923447,
+        "runs": 6
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "lotka_volterra",
+      "B": 1024,
+      "solve": {
+        "median": 0.02732225850922987,
+        "iqr": 0.0021806089935125783,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.15973058302188292,
+        "iqr": 0.003743513996596448,
+        "runs": 7
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "oscillators_4",
+      "B": 1,
+      "solve": {
+        "median": 0.001631706501939334,
+        "iqr": 9.080500603886321e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.004702459496911615,
+        "iqr": 9.025126200867817e-05,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "oscillators_4",
+      "B": 1,
+      "solve": {
+        "median": 8.442800026386976e-05,
+        "iqr": 2.3921988031361252e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.0003323720011394471,
+        "iqr": 0.00017352427676087245,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "oscillators_4",
+      "B": 64,
+      "solve": {
+        "median": 0.009407768477103673,
+        "iqr": 0.0005054672292317264,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.029809894011123106,
+        "iqr": 0.001269034000870306,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "oscillators_4",
+      "B": 64,
+      "solve": {
+        "median": 0.003274845497799106,
+        "iqr": 1.6394515114370733e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.015118126495508477,
+        "iqr": 0.00105490350688342,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "oscillators_4",
+      "B": 1024,
+      "solve": {
+        "median": 0.06470886200258974,
+        "iqr": 0.0015669297208660282,
+        "runs": 16
+      },
+      "grad": {
+        "median": 0.23665154998889193,
+        "iqr": 0.020406110998010263,
+        "runs": 5
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "oscillators_4",
+      "B": 1024,
+      "solve": {
+        "median": 0.06028103001881391,
+        "iqr": 0.002910069015342742,
+        "runs": 17
+      },
+      "grad": {
+        "median": 0.3313420769991353,
+        "iqr": 0.006462738005211577,
+        "runs": 5
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "oscillators_32",
+      "B": 1,
+      "solve": {
+        "median": 0.0015136850124690682,
+        "iqr": 8.563851588405669e-05,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.0049987560050794855,
+        "iqr": 0.00011865301348734647,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "oscillators_32",
+      "B": 1,
+      "solve": {
+        "median": 0.00010699999984353781,
+        "iqr": 0.00014090201148064807,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.0006470634834840894,
+        "iqr": 0.0002958075056085363,
+        "runs": 20
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "oscillators_32",
+      "B": 64,
+      "solve": {
+        "median": 0.021949838992441073,
+        "iqr": 0.00045103648881195113,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.09769358398625627,
+        "iqr": 0.020506835484411567,
+        "runs": 11
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "oscillators_32",
+      "B": 64,
+      "solve": {
+        "median": 0.021805813987157308,
+        "iqr": 0.0006761337790521793,
+        "runs": 20
+      },
+      "grad": {
+        "median": 0.11952795900288038,
+        "iqr": 0.002594096993561834,
+        "runs": 9
+      }
+    },
+    {
+      "library": "diffsol_jax",
+      "model": "oscillators_32",
+      "B": 1024,
+      "solve": {
+        "median": 0.26317137500154786,
+        "iqr": 0.011980247974861413,
+        "runs": 5
+      },
+      "grad": {
+        "median": 1.157901058002608,
+        "iqr": 0.2660316140099894,
+        "runs": 5
+      }
+    },
+    {
+      "library": "diffrax",
+      "model": "oscillators_32",
+      "B": 1024,
+      "solve": {
+        "median": 0.4883744230028242,
+        "iqr": 0.005462542991153896,
+        "runs": 5
+      },
+      "grad": {
+        "median": 2.0044081149972044,
+        "iqr": 0.01885755601688288,
+        "runs": 5
+      }
+    }
+  ],
+  "checks": [
+    {
+      "model": "robertson",
+      "B": 64,
+      "ys_reldiff": 3.062313501667191e-06
+    },
+    {
+      "model": "lotka_volterra",
+      "B": 64,
+      "ys_reldiff": 5.353530975424706e-05
+    },
+    {
+      "model": "oscillators_4",
+      "B": 64,
+      "ys_reldiff": 7.704896411394571e-07
+    },
+    {
+      "model": "oscillators_32",
+      "B": 64,
+      "ys_reldiff": 5.407280950172815e-07
+    }
+  ]
+}

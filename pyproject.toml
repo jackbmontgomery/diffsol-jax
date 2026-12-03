@@ -49,9 +49,6 @@ pythonpath = ["python"]
 [tool.ruff.lint]
 ignore = ["F722"]
 
-[tool.ruff.lint.per-file-ignores]
-"bench/bench.py" = ["B023", "PLR0124", "ISC004"]
-
 [dependency-groups]
 bench = [
     "diffrax>=0.7.2",

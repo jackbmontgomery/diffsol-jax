@@ -172,10 +172,26 @@ def test_adjoint_with_events_raises():
         dosing(Y0, A, ad="adjoint")
 
 
-def test_vmap_with_events_raises():
-    y0s = jnp.stack([Y0, Y0])
-    with pytest.raises(NotImplementedError, match="vmap"):
-        jax.vmap(lambda y0: dosing(y0, A))(y0s)
+def test_vmap_with_events_matches_loop():
+    """Events are unavailable in a batched diffsol solve, so vmap falls back to
+    solving the lanes one at a time."""
+    y0s = jnp.array([[1.0], [0.9], [1.4]])
+    batched = jax.vmap(lambda y0: dosing(y0, A))(y0s)
+    looped = jnp.stack([dosing(y0, A) for y0 in y0s])
+    np.testing.assert_array_equal(batched, looped)
+
+    ps = jnp.array([[1.0], [0.7]])
+    batched = jax.vmap(lambda p: dosing(Y0, p))(ps)
+    looped = jnp.stack([dosing(Y0, p) for p in ps])
+    np.testing.assert_array_equal(batched, looped)
+
+
+def test_vmap_grad_with_events_matches_loop():
+    y0s = jnp.array([[1.0], [0.9], [1.4]])
+    f = jax.grad(lambda y0: dosing(y0, A)[-1, 0])
+    batched = jax.vmap(f)(y0s)
+    looped = jnp.stack([f(y0) for y0 in y0s])
+    np.testing.assert_array_equal(batched, looped)
 
 
 def test_replace_keeps_events():

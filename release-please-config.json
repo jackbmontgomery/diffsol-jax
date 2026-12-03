@@ -4,7 +4,6 @@
   "bump-minor-pre-major": true,
   "packages": {
     ".": {
-      "package-name": "diffsol-jax",
       "include-component-in-tag": false,
       "extra-files": [
         {

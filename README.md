@@ -13,6 +13,7 @@ functional transformations (`jax.jit`, `jax.vmap`, `jax.grad`, etc.).
 - Double and single precision;
 - Forward and adjoint gradient computations;
 - Semi-explicit DAE support;
+- Discrete events: a root condition that triggers a reset of the state;
 - Vectorized solves are solved as lanes on a single solve;
 - Using PyTrees as the state;
 - Support for neural differential equations;

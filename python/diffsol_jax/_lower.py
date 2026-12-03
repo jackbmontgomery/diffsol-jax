@@ -4,7 +4,15 @@ import jax
 
 from ._equations import FULL_ROLES, SCALAR_ROLES, CallbackId, Equations
 
-FWD_SENS_MULTI_P = (CallbackId.RHS_JAC, CallbackId.OUT_JAC, CallbackId.MASS)
+FWD_SENS_MULTI_P = (
+    CallbackId.RHS_JAC,
+    CallbackId.OUT_JAC,
+    CallbackId.MASS,
+    CallbackId.ROOT_JAC,
+    CallbackId.ROOT_SENS,
+    CallbackId.RESET_JAC,
+    CallbackId.RESET_SENS,
+)
 VJP_BKWD_MULTI_P = (
     CallbackId.RHS_ADJOINT,
     CallbackId.RHS_SENS_ADJOINT,

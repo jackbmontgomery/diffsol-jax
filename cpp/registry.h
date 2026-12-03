@@ -20,6 +20,7 @@ struct ModelConfig {
   size_t nstates = 0;
   size_t nparams = 0;
   size_t nout = 0;
+  size_t nroots = 0;
   Dtype dtype = Dtype::kF64;
   int32_t matrix_type = 0;
   int32_t linear_solver = 0;

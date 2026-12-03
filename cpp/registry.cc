@@ -32,6 +32,7 @@ OdeWrapper *MakeOde(Instance *instance, const ModelConfig &config,
   desc.nstates = config.nstates;
   desc.nparams = config.nparams;
   desc.nout = config.nout;
+  desc.nroots = config.nroots;
   instance->callbacks.Fill(&desc);
   if constexpr (std::is_same_v<Desc, OdeCallbacksDesc_f32>) {
     return diffsol_ode_new_callbacks_f32(&desc, config.matrix_type,

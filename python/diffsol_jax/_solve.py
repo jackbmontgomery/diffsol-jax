@@ -29,7 +29,7 @@ def solve(
     rtol: float | None = None,
     atol: float | None = None,
     max_steps: int = 10_000,
-    ad: Ad = "adjoint",
+    ad: Ad | None = None,
 ) -> PyTree:
     """Solves `problem` from the state `y0` at `t0` to `t1`.
 
@@ -50,14 +50,22 @@ def solve(
         max_steps: the most steps the solver may take to reach the last time it returns.
         ad: how to take the reverse-mode derivative: `"adjoint"`, the diffsol adjoint with
             checkpointing, or `"forward"`, the transpose of the forward sensitivities.
-            See [Computing gradients][computing-gradients-page].
+            See [Computing gradients][computing-gradients-page]. Defaults to `"adjoint"`,
+            or `"forward"` for a problem with events, which the adjoint does not support.
 
     Returns:
         `ys`, the solution at the times `saveat`, in the problem's output structure (its
         `state`, or what `out` returns). Each leaf has shape `[nt, *leaf_shape]`.
     """
+    if ad is None:
+        ad = "forward" if problem.nroots else "adjoint"
     if ad not in ("adjoint", "forward"):
         raise DiffsolJaxError("ad must be 'adjoint' or 'forward'")
+    if ad == "adjoint" and problem.nroots:
+        raise DiffsolJaxError(
+            "ad='adjoint' does not support a problem with events (root and reset): "
+            "the diffsol step VJP cannot cross a reset; use ad='forward'"
+        )
 
     default_tol = DEFAULT_TOL[problem.dtype]
     rtol = default_tol if rtol is None else rtol

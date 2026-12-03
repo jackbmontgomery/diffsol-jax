@@ -92,6 +92,11 @@ class _LaneOp(_DiffsolPrim):
         if pdim is None:  # the rule is called even when no argument is batched
             return self(params, t0, t_eval), jax.tree.map(lambda _: None, self.out_aval)
         (params,) = bdims_at_front(axis_data, (params,), (pdim,))
+        if self._problem.nroots:
+            # diffsol events are not available for a batched solve, so solve the
+            # lanes one at a time
+            out = jax.lax.map(lambda p: self(p, t0, t_eval), params)
+            return out, jax.tree.map(lambda _: 0, self.out_aval)
         prim = type(self)(
             jax.typeof(params), self.in_avals[1], self.in_avals[2], **self._kw()
         )

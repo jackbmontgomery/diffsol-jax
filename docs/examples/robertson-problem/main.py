@@ -8,6 +8,8 @@
 # two agree, on the trajectory and on the gradients.
 
 # %%
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
@@ -100,8 +102,9 @@ def z_end(prob, y0, k, scale):
 
 one = jnp.ones(3)
 for prob in (prob_ode, prob_dae):
-    adjoint = jax.grad(lambda s: z_end(prob, y0, k, s))(one)
-    forward = jax.jacfwd(lambda s: z_end(prob, y0, k, s))(one)
+    z = partial(z_end, prob, y0, k)
+    adjoint = jax.grad(z)(one)
+    forward = jax.jacfwd(z)(one)
     print(adjoint, forward)
 
 # %% [markdown]

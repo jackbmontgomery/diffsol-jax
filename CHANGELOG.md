@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/jackbmontgomery/diffsol-jax/compare/v0.1.0...v0.2.0) (2026-12-03)
+
+
+### Features
+
+* fall back to per-lane solves for vmap with events ([382bda2](https://github.com/jackbmontgomery/diffsol-jax/commit/382bda2608f6c9efa6dbada7fcfd1413d9bb4740))
+* gradients through events via forward sensitivities ([1aeb7e7](https://github.com/jackbmontgomery/diffsol-jax/commit/1aeb7e7c6bad2bb6db7e7d37efb2d9e888389a3d))
+* support discrete events with root and reset functions ([d12608c](https://github.com/jackbmontgomery/diffsol-jax/commit/d12608c5d4a4baf875a18fdb05387a9a6577a281))
+
+
+### Documentation
+
+* add a discrete events page ([a88fea1](https://github.com/jackbmontgomery/diffsol-jax/commit/a88fea1104a8a3e75ab6f26bab019bdd14a1e255))
+
 ## 0.1.0 (2026-12-03)
 
 

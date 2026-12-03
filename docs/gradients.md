@@ -62,3 +62,5 @@ checkpoint. A problem keeps at most `max_checkpoints` of them alive.
 - **No gradient with respect to `t0`, `t1` or `saveat`.** The times are
   constants; their cotangent is a symbolic zero.
 - **The mass matrix must not depend on the parameters.** See [DAEs](dae.md).
+- **The adjoint does not support events.** A problem with a `root` and `reset`
+  defaults to `ad="forward"`; see [Discrete events](events.md).

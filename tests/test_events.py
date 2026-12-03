@@ -155,9 +155,7 @@ def test_grad_bouncing_ball_matches_finite_differences():
         return ys[-1, 0]
 
     grad = jax.grad(final_height)(BALL_P)
-    np.testing.assert_allclose(
-        finite_difference(final_height, BALL_P), grad, rtol=1e-4
-    )
+    np.testing.assert_allclose(finite_difference(final_height, BALL_P), grad, rtol=1e-4)
 
 
 def test_root_without_reset_raises():

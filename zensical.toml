@@ -16,6 +16,7 @@ nav = [
     { "Getting started" = "getting-started.md" },
     { "Computing gradients" = "gradients.md" },
     { "DAEs" = "dae.md" },
+    { "Discrete events" = "events.md" },
     { "How it works" = "how-it-works.md" },
     { "Benchmarks" = "benchmarks.md" },
     { "Examples" = [

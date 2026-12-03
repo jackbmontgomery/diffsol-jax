@@ -21,33 +21,38 @@ from ._types import (
 
 @jax.tree_util.register_static
 class ODEProblem:
-    """An ODE (or semi-explicit index-1 DAE) and the diffsol solver for it.
+    """An ODE, or a semi-explicit index-1 DAE, together with the diffsol solver for it.
 
     The state and the parameters are pytrees, declared by `state=` and `params=`. Each is
-    either an int `n`, meaning one flat `dtype[n]` array, or a template pytree: its float-array
-    leaves carry the shapes and dtypes.
+    either an int `n`, meaning one flat array of shape `(n,)`, or a template pytree whose
+    float-array leaves give the shapes and dtypes.
+
+    Building a problem builds the equations and the diffsol solver, so build it once and
+    reuse it across solves. To solve the same equations with different options, use
+    [`ODEProblem.replace`][diffsol_jax.ODEProblem.replace].
 
     Args:
-        rhs: `rhs(y, p, t) -> y-like`, the right-hand side: `y` and the result are in the
+        rhs: the vector field, `rhs(y, p, t) -> y-like`. `y` and the result are in the
             `state` structure, `p` is in the `params` structure, and `t` is a scalar.
-        state: the layout of the state, an int or a template. Every leaf must be a float array.
-        params: the layout of the parameters, an int, `None` for no parameters, or a template
-            whose float-array leaves are the parameters and whose other leaves the equations
-            capture as constants (their values coming from the template).
-        out: `out(y, p, t) -> pytree`, an output to return in place of the state. Its structure
-            is inferred by shape tracing, and `ys` comes back in it.
-        mass: `mass(v, p, t) -> v-like`, the mass matrix action `M(t) v`, with `v` in the state
+        state: the layout of the state: an int, or a template whose every leaf is a float
+            array.
+        params: the layout of the parameters: an int, `None` for no parameters, or a
+            template whose float-array leaves are the parameters. Any other leaf is a
+            constant that the equations capture, with its value taken from the template.
+        out: `out(y, p, t) -> pytree`, an output to return in place of the state. `ys`
+            comes back in its structure.
+        mass: the mass matrix action `mass(v, p, t) -> M(t) v`, with `v` in the state
             structure. Must be linear in `v` and must not use `p`.
-        algebraic: a `mass` shortcut for a semi-explicit DAE, marking the rows of `rhs` that
-            are algebraic equations: an int (the last `algebraic` entries of the flat state), a
+        algebraic: a `mass` shortcut for a semi-explicit DAE, marking the rows of `rhs`
+            that are algebraic constraints: an int (the last entries of the flat state), a
             sequence of `nstates` bools, or a pytree of bools matching `state`.
-        solver: the diffsol solver: `bdf`, `esdirk34`, `tr_bdf2`, or `tsit45` (explicit, so not
-            for a DAE).
-        linear_solver: `default`, `lu`, or `klu`.
-        matrix_type: `nalgebra_dense`, `faer_dense`, or `faer_sparse`.
+        solver: the diffsol solver: `"bdf"`, `"esdirk34"`, `"tr_bdf2"`, or `"tsit45"`
+            (explicit, so not for a DAE).
+        linear_solver: `"default"`, `"lu"`, or `"klu"`.
+        matrix_type: `"nalgebra_dense"`, `"faer_dense"`, or `"faer_sparse"`.
         max_checkpoints: how many adjoint checkpoints to keep alive at once.
-        dtype: the scalar type the solver works in, defaults to float32 if jax_enable_x64 is false
-            float64 otherwise. Only supports `float32`or `float64`.
+        dtype: the scalar type the solver works in: `float32` or `float64`. Defaults to
+            `float32`, or `float64` when `jax_enable_x64` is on.
     """
 
     def __init__(
@@ -144,7 +149,11 @@ class ODEProblem:
         return f"ODEProblem({', '.join(parts)})"
 
     def replace(self, **changes) -> "ODEProblem":
-        """A problem with the given arguments replaced, and so with its own diffsol solver."""
+        """Returns a new problem with the given constructor arguments replaced.
+
+        For example, `problem.replace(solver="tsit45")`. The new problem has its own
+        diffsol solver; the original is unchanged.
+        """
         unknown = set(changes) - set(self._declared)
         if unknown:
             raise DiffsolJaxError(f"replace got unknown arguments: {sorted(unknown)}")
@@ -166,13 +175,18 @@ class ODEProblem:
         return self.solution.unpack(ys)
 
     def clear_checkpoints(self):
+        """Frees the adjoint checkpoints currently kept alive."""
         self._model.clear_checkpoints()
 
     def num_checkpoints(self) -> int:
+        """The number of adjoint checkpoints currently kept alive."""
         return self._model.num_checkpoints()
 
     def num_recomputes(self) -> int:
+        """How many backward solves had to re-run their forward solve, because the
+        checkpoint had been evicted."""
         return self._model.num_recomputes()
 
     def callback_stats(self, nbatch: int, reset: bool = False):
+        """The callback counters `(ncalls, nstaged, nviews)` for the given batch size."""
         return self._model.callback_stats(nbatch, reset)

@@ -31,28 +31,30 @@ def solve(
     max_steps: int = 10_000,
     ad: Ad = "adjoint",
 ) -> PyTree:
-    """Solve `problem` from the state `y0` at `t0` to `t1`.
+    """Solves `problem` from the state `y0` at `t0` to `t1`.
 
-    Differentiable with respect to both `y0` and `params`.
+    Works under `jax.jit`, `jax.grad`, `jax.jacfwd` and `jax.vmap`, and is differentiable
+    with respect to both `y0` and `params`.
+
     Args:
         problem: an [`ODEProblem`][diffsol_jax.ODEProblem].
-        y0: the state at `t0`.
+        y0: the state at `t0`, in the problem's `state` structure.
         params: the parameter values, in the problem's `params` structure, or `None`.
-        t0: initial time.
-        t1: final time.
-        saveat: the times to return the solution at, `[nt]`, increasing, each in `[t0, t1]`.
-            The default returns it at `t1` alone.
-        rtol: the relative tolerance of the solver. The default depends on the problem's
-            dtype: `1e-6` for `float64`, `1e-4` for `float32`.
-            atol: the absolute tolerance of the solver, with the same default as `rtol`.
-        max_steps: the most timesteps the solver may take to reach the last time it
-            returns.
-        ad: how to take the reverse-mode derivative: `adjoint`, the diffsol adjoint with
-            checkpointing, or `forward`, the transpose of the diffsol forward sensitivities.
+        t0: the initial time.
+        t1: the final time.
+        saveat: the times to return the solution at: shape `[nt]`, increasing, each in
+            `[t0, t1]`. The default returns the solution at `t1` alone.
+        rtol: the relative tolerance of the solver. Defaults to `1e-6` for a `float64`
+            problem and `1e-4` for `float32`.
+        atol: the absolute tolerance of the solver, with the same default as `rtol`.
+        max_steps: the most steps the solver may take to reach the last time it returns.
+        ad: how to take the reverse-mode derivative: `"adjoint"`, the diffsol adjoint with
+            checkpointing, or `"forward"`, the transpose of the forward sensitivities.
+            See [Computing gradients][computing-gradients-page].
 
     Returns:
-        `ys`, the solution in the problem's output structure (its `state`, or what `out`
-        returns)
+        `ys`, the solution at the times `saveat`, in the problem's output structure (its
+        `state`, or what `out` returns). Each leaf has shape `[nt, *leaf_shape]`.
     """
     if ad not in ("adjoint", "forward"):
         raise DiffsolJaxError("ad must be 'adjoint' or 'forward'")

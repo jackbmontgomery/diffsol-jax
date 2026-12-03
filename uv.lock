@@ -187,6 +187,7 @@ bench = [
     { name = "diffrax" },
 ]
 dev = [
+    { name = "diffsol-jax" },
     { name = "equinox" },
     { name = "ipython" },
     { name = "matplotlib" },
@@ -214,6 +215,7 @@ provides-extras = ["cpu"]
 [package.metadata.requires-dev]
 bench = [{ name = "diffrax", specifier = ">=0.7.2" }]
 dev = [
+    { name = "diffsol-jax", virtual = "." },
     { name = "equinox", specifier = ">=0.13.7" },
     { name = "ipython", specifier = ">=9.18.1" },
     { name = "matplotlib", specifier = ">=3.11.2" },

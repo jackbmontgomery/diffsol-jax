@@ -16,10 +16,13 @@ nav = [
     { "Getting started" = "getting-started.md" },
     { "Computing gradients" = "gradients.md" },
     { "DAEs" = "dae.md" },
-    { "Architecture" = "architecture.md" },
+    { "How it works" = "how-it-works.md" },
     { "Benchmarks" = "benchmarks.md" },
-    {"Examples" = [
-        {"Basic Example" = "examples/basic_example.md"},
+    { "Examples" = [
+        { "Robertson problem" = "examples/robertson-problem/index.md" },
+        { "Electrical circuit" = "examples/electrical-circuit/index.md" },
+        { "Fitting a predator-prey model" = "examples/fitting-a-predator-prey-model/index.md" },
+        { "Neural ODE weather prediction" = "examples/neural-ode-weather-prediction/index.md" },
     ]},
     { "API reference" = [
         { "Overview" = "api/index.md" },

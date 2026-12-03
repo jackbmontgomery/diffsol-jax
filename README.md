@@ -23,7 +23,7 @@ functional transformations (`jax.jit`, `jax.vmap`, `jax.grad`, etc.).
 - **No higher-order derivatives.** `grad(grad(solve(...)))` does not work.
 - **Small non-stiff performance.** Each solver callback costs ~2.5 µs of fixed
   PJRT overhead; an explicit method on a tiny system is often faster in
-  `diffrax`.
+  [diffrax](https://github.com/patrick-kidger/diffrax).
 
 ## Installation
 

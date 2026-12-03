@@ -43,6 +43,14 @@ path = "hatch_build.py"
 [tool.uv]
 package = false
 
+[tool.uv.workspace]
+members = [
+    ".",
+]
+
+[tool.uv.sources]
+diffsol-jax = { workspace = true, editable = true }
+
 [tool.pytest.ini_options]
 pythonpath = ["python"]
 
@@ -58,6 +66,7 @@ test = [
 ]
 dev = [
     { include-group = "test" },
+    "diffsol-jax",
     "equinox>=0.13.7",
     "ipython>=9.18.1",
     "matplotlib>=3.11.2",

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/diffsol-jax.png" alt="Logo" style="width: 75%;">
+  <img src="assets/diffsol.svg" alt="Logo" style="width: 75%;">
 </p>
 
-Write JAX native equations, compile it, and solve it with
+Write JAX native equations, compile them, and solve them with
 [diffsol](https://github.com/martinjrobins/diffsol). Compatible with all
 functional transformations (`jax.jit`, `jax.vmap`, `jax.grad`, etc.).
 
@@ -23,7 +23,7 @@ functional transformations (`jax.jit`, `jax.vmap`, `jax.grad`, etc.).
 - **No higher-order derivatives.** `grad(grad(solve(...)))` does not work.
 - **Small non-stiff performance.** Each solver callback costs ~2.5 µs of fixed
   PJRT overhead; an explicit method on a tiny system is often faster in
-  `diffrax`.
+  [diffrax](https://github.com/patrick-kidger/diffrax).
 
 ## Installation
 
@@ -57,31 +57,36 @@ ys = solve(problem, y0, p, t0, t1, saveat=ts)  # [N, nstates]
 
 ## See Also: Other Libraries in the JAX Ecosystem
 
-**Always useful**  
-[Equinox](https://github.com/patrick-kidger/equinox): neural networks and
+### Always Useful
+
+- [Equinox](https://github.com/patrick-kidger/equinox): neural networks and
 everything not already in core JAX!  
-[jaxtyping](https://github.com/patrick-kidger/jaxtyping): type annotations for
+- [jaxtyping](https://github.com/patrick-kidger/jaxtyping): type annotations for
 shape/dtype of arrays.  
 
-**Deep learning**  
-[Optax](https://github.com/deepmind/optax): first-order gradient (SGD, Adam,...)
+### Deep Learning  
+
+- [Optax](https://github.com/deepmind/optax): first-order gradient (SGD,
+  Adam,...)
 optimisers.  
-[paramax](https://github.com/danielward27/paramax): parameterizations and
+- [paramax](https://github.com/danielward27/paramax): parameterizations and
 constraints for PyTrees.  
 
-**Scientific computing**  
-[Optimistix](https://github.com/patrick-kidger/optimistix): root finding,
-minimisation, fixed points, and least squares.  
-[Lineax](https://github.com/patrick-kidger/lineax): linear solvers.  
-[BlackJAX](https://github.com/blackjax-devs/blackjax): probabilistic+Bayesian
-sampling.  
-[sympy2jax](https://github.com/patrick-kidger/sympy2jax): SymPy<->JAX
-conversion; train symbolic expressions via gradient descent.  
-[PySR](https://github.com/milesCranmer/PySR): symbolic regression. (Non-JAX
-honourable mention!)  
-[diffrax](https://github.com/patrick-kidger/diffrax): numerical differential
-equation solvers.
+### Scientific Computing
 
-**Awesome JAX**  
-[Awesome JAX](https://github.com/n2cholas/awesome-jax): a longer list of other
+- [diffrax](https://github.com/patrick-kidger/diffrax): numerical differential
+equation solvers.
+- [Optimistix](https://github.com/patrick-kidger/optimistix):
+root finding, minimisation, fixed points, and least squares.  
+- [Lineax](https://github.com/patrick-kidger/lineax): linear solvers.  
+- [BlackJAX](https://github.com/blackjax-devs/blackjax): probabilistic+Bayesian
+sampling.  
+- [sympy2jax](https://github.com/patrick-kidger/sympy2jax): SymPy<->JAX
+conversion; train symbolic expressions via gradient descent.  
+- [PySR](https://github.com/milesCranmer/PySR): symbolic regression. (Non-JAX
+honourable mention!)  
+
+### Awesome JAX
+
+- [Awesome JAX](https://github.com/n2cholas/awesome-jax): a longer list of other
 JAX projects.  

@@ -25,6 +25,8 @@ jobs:
           python-version: "3.13"
       - name: Install docs dependencies
         run: pip install --group docs
+      - name: Generate example pages
+        run: python scripts/generate_examples.py
       - name: Build site
         run: zensical build
       - name: Upload Pages artifact

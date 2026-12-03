@@ -43,14 +43,19 @@ path = "hatch_build.py"
 [tool.uv]
 package = false
 
+[tool.uv.workspace]
+members = [
+    ".",
+]
+
+[tool.uv.sources]
+diffsol-jax = { workspace = true, editable = true }
+
 [tool.pytest.ini_options]
 pythonpath = ["python"]
 
 [tool.ruff.lint]
 ignore = ["F722"]
-
-[tool.ruff.lint.per-file-ignores]
-"bench/bench.py" = ["B023", "PLR0124", "ISC004"]
 
 [dependency-groups]
 bench = [
@@ -61,6 +66,7 @@ test = [
 ]
 dev = [
     { include-group = "test" },
+    "diffsol-jax",
     "equinox>=0.13.7",
     "ipython>=9.18.1",
     "matplotlib>=3.11.2",

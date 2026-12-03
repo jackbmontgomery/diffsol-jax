@@ -9,8 +9,8 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 class CargoBuildHook(BuildHookInterface):
     """Build the native library with cargo and put it in the wheel.
 
-    The library has no CPython ABI (the package binds it with ctypes), so the
-    wheel is tagged py3-none-<platform>: one wheel per platform, every Python.
+    The library has no CPython ABI, so the wheel is tagged
+    py3-none-<platform>: one wheel per platform, every Python.
     Editable installs skip this; `_native.py` falls back to target/release.
     """
 

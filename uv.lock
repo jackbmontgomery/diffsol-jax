@@ -171,7 +171,7 @@ wheels = [
 [[package]]
 name = "diffsol-jax"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "jax" },
     { name = "jaxtyping" },
@@ -187,7 +187,8 @@ bench = [
     { name = "diffrax" },
 ]
 dev = [
-    { name = "diffsol-jax" },
+    { name = "diffrax" },
+    { name = "diffsol-jax-pjrt-cpu" },
     { name = "equinox" },
     { name = "ipython" },
     { name = "matplotlib" },
@@ -215,7 +216,8 @@ provides-extras = ["cpu"]
 [package.metadata.requires-dev]
 bench = [{ name = "diffrax", specifier = ">=0.7.2" }]
 dev = [
-    { name = "diffsol-jax", virtual = "." },
+    { name = "diffrax", specifier = ">=0.7.2" },
+    { name = "diffsol-jax-pjrt-cpu", specifier = "==0.12.*" },
     { name = "equinox", specifier = ">=0.13.7" },
     { name = "ipython", specifier = ">=9.18.1" },
     { name = "matplotlib", specifier = ">=3.11.2" },

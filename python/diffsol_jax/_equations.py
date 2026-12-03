@@ -29,6 +29,16 @@ class CallbackId(enum.IntEnum):
     OUT_SENS = 12
     OUT_ADJOINT = 13
     OUT_SENS_ADJOINT = 14
+    ROOT = 15
+    ROOT_JAC = 16
+    ROOT_SENS = 17
+    ROOT_ADJOINT = 18
+    ROOT_SENS_ADJOINT = 19
+    RESET = 20
+    RESET_JAC = 21
+    RESET_SENS = 22
+    RESET_ADJOINT = 23
+    RESET_SENS_ADJOINT = 24
 
 
 LANE_ROLES = ("x", "p")
@@ -55,6 +65,8 @@ class Equations:
     out: Callable | None = None
     nout: int = 0
     mass: Callable | None = None
+    root: Callable | None = None
+    reset: Callable | None = None
     nroots: int = 0
 
     def callbacks(self) -> dict[CallbackId, Callback]:
@@ -131,6 +143,8 @@ def _callbacks(eq) -> dict[CallbackId, Callback]:
         ("RHS", eq.rhs, ("x", "p", "t"), eq.nstates),
         ("INIT", eq.init, ("p", "t"), eq.nstates),
         ("OUT", eq.out, ("x", "p", "t"), eq.nout),
+        ("ROOT", eq.root, ("x", "p", "t"), eq.nroots),
+        ("RESET", eq.reset, ("x", "p", "t"), eq.nstates),
     )
     table = {}
     for name, f, args, nresult in sources:
@@ -189,23 +203,37 @@ def check_mass_is_linear(mass, nstates, nparams, dtype):
         )
 
 
-def solution_layout(out, state: Layout, params: Layout, dtype) -> Layout:
-    if out is None:
-        return state
-
+def traced_layout(f, name, state: Layout, params: Layout, dtype) -> Layout:
     def spec(*shape):
         return jax.ShapeDtypeStruct(shape, dtype)
 
     traced = jax.eval_shape(
-        lambda a, p, t: out(state.unravel(a), params.unravel(p), t),
+        lambda a, p, t: f(state.unravel(a), params.unravel(p), t),
         spec(state.n),
         spec(params.n),
         spec(),
     )
-    return Layout(traced, "out", dtype, constants=False)
+    return Layout(traced, name, dtype, constants=False)
 
 
-def build(rhs, out, flat_mass, state: Layout, params: Layout, solution: Layout, dtype):
+def solution_layout(out, state: Layout, params: Layout, dtype) -> Layout:
+    if out is None:
+        return state
+    return traced_layout(out, "out", state, params, dtype)
+
+
+def build(
+    rhs,
+    out,
+    flat_mass,
+    flat_root,
+    flat_reset,
+    nroots,
+    state: Layout,
+    params: Layout,
+    solution: Layout,
+    dtype,
+):
     nparams = params.n
 
     def over_params(f):
@@ -220,4 +248,7 @@ def build(rhs, out, flat_mass, state: Layout, params: Layout, solution: Layout, 
         out=over_params(over_flat(out, "out", state, params, solution)),
         nout=0 if out is None else solution.n,
         mass=over_params(flat_mass),
+        root=over_params(flat_root),
+        reset=over_params(flat_reset),
+        nroots=nroots,
     )

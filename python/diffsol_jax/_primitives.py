@@ -91,6 +91,11 @@ class _LaneOp(_DiffsolPrim):
             )
         if pdim is None:  # the rule is called even when no argument is batched
             return self(params, t0, t_eval), jax.tree.map(lambda _: None, self.out_aval)
+        if self._problem.nroots:
+            raise NotImplementedError(
+                "diffsol_jax: vmap over a problem with events (root and reset) is "
+                "not supported yet"
+            )
         (params,) = bdims_at_front(axis_data, (params,), (pdim,))
         prim = type(self)(
             jax.typeof(params), self.in_avals[1], self.in_avals[2], **self._kw()

@@ -46,6 +46,15 @@ class ODEProblem:
         algebraic: a `mass` shortcut for a semi-explicit DAE, marking the rows of `rhs`
             that are algebraic constraints: an int (the last entries of the flat state), a
             sequence of `nstates` bools, or a pytree of bools matching `state`.
+        root: the event condition `root(y, p, t) -> pytree`, with `y` in the state
+            structure. An event fires when any entry of the result crosses zero, and the
+            solver applies `reset` to the state at the crossing time. Give `root` and
+            `reset` together. If the reset leaves the root function at zero (a bouncing
+            ball, whose position stays on the floor), numerical noise can re-trigger the
+            event: gate the condition on its direction, for example
+            `jnp.where(v < 0, x, 1.0)`.
+        reset: the state jump at an event, `reset(y, p, t) -> y-like`: the state the
+            solve continues from after a root of `root`.
         solver: the diffsol solver: `"bdf"`, `"esdirk34"`, `"tr_bdf2"`, or `"tsit45"`
             (explicit, so not for a DAE).
         linear_solver: `"default"`, `"lu"`, or `"klu"`.
@@ -64,6 +73,8 @@ class ODEProblem:
         out: Callable | None = None,
         mass: Callable | None = None,
         algebraic: int | Sequence[bool] | PyTree | None = None,
+        root: Callable | None = None,
+        reset: Callable | None = None,
         solver: Solver = "bdf",
         linear_solver: LinearSolver = "default",
         matrix_type: MatrixType = "nalgebra_dense",
@@ -74,6 +85,11 @@ class ODEProblem:
             raise DiffsolJaxError("rhs must be a function rhs(y, p, t) -> y-like")
         if mass is not None and algebraic is not None:
             raise DiffsolJaxError("give mass or algebraic, not both")
+        if (root is None) != (reset is None):
+            raise DiffsolJaxError(
+                "give root and reset together: a root without a reset would end the "
+                "solve before t1, and a reset alone has nothing to trigger it"
+            )
         if max_checkpoints < 1:
             raise DiffsolJaxError("max_checkpoints must be at least 1")
         # the arguments as given, so that `replace` can rebuild the problem
@@ -84,6 +100,8 @@ class ODEProblem:
             "out": out,
             "mass": mass,
             "algebraic": algebraic,
+            "root": root,
+            "reset": reset,
             "solver": solver,
             "linear_solver": linear_solver,
             "matrix_type": matrix_type,
@@ -115,8 +133,32 @@ class ODEProblem:
                 "a problem with a mass matrix (a DAE) needs an implicit solver: "
                 "solver='bdf', 'esdirk34' or 'tr_bdf2'"
             )
+        self.nroots = 0
+        flat_root = flat_reset = None
+        if root is not None:
+            roots = _equations.traced_layout(
+                root, "root", self.state, self.params, self.dtype
+            )
+            if roots.n < 1:
+                raise DiffsolJaxError("root must have at least one entry")
+            self.nroots = roots.n
+            flat_root = _equations.over_flat(
+                root, "root", self.state, self.params, roots
+            )
+            flat_reset = _equations.over_flat(
+                reset, "reset", self.state, self.params, self.state
+            )
         self.eq = _equations.build(
-            rhs, out, flat_mass, self.state, self.params, self.solution, self.dtype
+            rhs,
+            out,
+            flat_mass,
+            flat_root,
+            flat_reset,
+            self.nroots,
+            self.state,
+            self.params,
+            self.solution,
+            self.dtype,
         )
         self._model = Model(
             self.eq,

@@ -6,7 +6,6 @@
     ".": {
       "package-name": "diffsol-jax",
       "include-component-in-tag": false,
-      "release-as": "0.1.0",
       "extra-files": [
         {
           "type": "generic",

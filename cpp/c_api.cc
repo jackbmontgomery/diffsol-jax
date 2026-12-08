@@ -101,6 +101,10 @@ int ModelStats(int64_t model_id, size_t nbatch, uint64_t *ncalls,
 
 extern "C" {
 
+// Bump on any change to `DiffsolJaxApi` or the signatures it points to, together with
+// ABI_VERSION in `_native.py`.
+uint32_t diffsol_jax_c_abi_version(void) { return 2; }
+
 struct DiffsolJaxApi {
   decltype(&Init) init;
   decltype(&ModelNew) model_new;

@@ -13,6 +13,9 @@ from ._types import F32, F64, DiffsolJaxError
 _ERR_LEN = 4096
 _lib = None
 
+# Bump together with `diffsol_jax_c_abi_version` in `cpp/c_api.cc`.
+ABI_VERSION = 2
+
 # The field of `DiffsolJaxApi` (`cpp/c_api.cc`) that holds each XLA FFI custom-call handler's
 # address.
 FFI_TARGETS = {
@@ -124,6 +127,18 @@ def lib() -> _Api:
     if os.environ.get("TF_CPP_MIN_LOG_LEVEL") in (None, "1"):
         os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
     so = c.CDLL(path)
+    try:
+        so.diffsol_jax_abi_version.restype = c.c_uint32
+        version = so.diffsol_jax_abi_version()
+    except AttributeError:
+        version = 1
+    if version != ABI_VERSION:
+        raise DiffsolJaxError(
+            f"the native library {path} has ABI version {version} but this diffsol_jax "
+            f"expects {ABI_VERSION}. The library is from a different build of the "
+            "package: rebuild it with `cargo build --release` (an editable install "
+            "loads it from target/release and does not rebuild it)"
+        )
     so.diffsol_jax_get_api.restype = c.POINTER(_Api)
     api = so.diffsol_jax_get_api().contents
 

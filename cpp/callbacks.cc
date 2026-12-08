@@ -29,33 +29,59 @@ int32_t Fail(CallbackSet *set, int id, int32_t code,
   return code;
 }
 
+// Copy the columns of a strided view into the staging buffer of `slot`, dropping the
+// column padding of a faer matrix: `nj * nk` columns of `column` bytes at `j * sj + k * sk`.
+const void *Gather(CallbackSet *set, int slot, const uint8_t *ptr, size_t column,
+                   size_t nj, size_t sj, size_t nk, size_t sk) {
+  uint8_t *dst = static_cast<uint8_t *>(set->staging[slot].Reserve(
+      nj * nk * column, set->backend->view_alignment()));
+  if (dst == nullptr)
+    return nullptr;
+  for (size_t k = 0; k < nk; k++) {
+    for (size_t j = 0; j < nj; j++)
+      std::memcpy(dst + (k * nj + j) * column, ptr + j * sj + k * sk, column);
+  }
+  set->nstaged++;
+  return dst;
+}
+
 // A view of an input that is constant over `P` (`x` or `p`) as a row-major `[B,
 // n]` array.
-bool LaneArg(const TensorView *v, Dtype dtype, ArgView *out) {
+bool LaneArg(CallbackSet *set, int slot, const TensorView *v, ArgView *out) {
+  const Dtype dtype = set->dtype;
   const size_t width = ElementSize(dtype);
   size_t n = v->shape[0], b = v->shape[2];
   if (v->ndim != 3 || v->dtype != DiffsolType(dtype) || v->strides[0] != width)
     return false;
   if (v->shape[1] > 1 && v->strides[1] != 0)
     return false;
-  if (b > 1 && v->strides[2] != n * width)
-    return false;
+  const void *ptr = v->ptr;
+  if (b > 1 && v->strides[2] != n * width) {
+    ptr = Gather(set, slot, v->ptr, n * width, 1, 0, b, v->strides[2]);
+    if (ptr == nullptr)
+      return false;
+  }
   *out = ArgView{
-      v->ptr, {static_cast<int64_t>(b), static_cast<int64_t>(n), 0}, 2, dtype};
+      ptr, {static_cast<int64_t>(b), static_cast<int64_t>(n), 0}, 2, dtype};
   return true;
 }
 
 // A view of `v` or `y` as a row-major `[B, P, n]` array.
-bool FullArg(const TensorView *v, Dtype dtype, ArgView *out) {
+bool FullArg(CallbackSet *set, int slot, const TensorView *v, ArgView *out) {
+  const Dtype dtype = set->dtype;
   const size_t width = ElementSize(dtype);
   size_t n = v->shape[0], p = v->shape[1], b = v->shape[2];
   if (v->ndim != 3 || v->dtype != DiffsolType(dtype) || v->strides[0] != width)
     return false;
-  if (p > 1 && v->strides[1] != n * width)
-    return false;
-  if (b > 1 && v->strides[2] != n * p * width)
-    return false;
-  *out = ArgView{v->ptr,
+  const void *ptr = v->ptr;
+  if ((p > 1 && v->strides[1] != n * width) ||
+      (b > 1 && v->strides[2] != n * p * width)) {
+    ptr = Gather(set, slot, v->ptr, n * width, p, v->strides[1], b,
+                 v->strides[2]);
+    if (ptr == nullptr)
+      return false;
+  }
+  *out = ArgView{ptr,
                  {static_cast<int64_t>(b), static_cast<int64_t>(p),
                   static_cast<int64_t>(n)},
                  3,
@@ -98,11 +124,20 @@ int32_t Run(CallbackSet *set, int id, ArgView *args, int nargs,
     if (!AlignArg(&args[i], &set->staging[i], set))
       return Fail(set, id, kPjrtError, "cannot allocate a staging buffer");
   }
-  ArgView out;
-  if (!FullArg(y, set->dtype, &out))
+  const size_t width = ElementSize(set->dtype);
+  const size_t n = y->shape[0], b = y->shape[2];
+  if (y->ndim != 3 || (n > 1 && y->strides[0] != width))
     return Fail(set, id, kBadLayout, "the output view is not dense");
-  size_t out_bytes =
-      y->shape[0] * y->shape[1] * y->shape[2] * ElementSize(set->dtype);
+  const bool dense = (p <= 1 || y->strides[1] == n * width) &&
+                     (b <= 1 || y->strides[2] == n * p * width);
+  size_t out_bytes = n * p * b * width;
+  uint8_t *out_ptr = const_cast<uint8_t *>(y->ptr);
+  if (!dense) {
+    out_ptr = static_cast<uint8_t *>(
+        set->out_staging.Reserve(out_bytes, set->backend->view_alignment()));
+    if (out_ptr == nullptr)
+      return Fail(set, id, kPjrtError, "cannot allocate a staging buffer");
+  }
   std::string err;
   PJRT_Buffer *buffers[kMaxArgs];
   for (int i = 0; i < nargs; i++) {
@@ -125,9 +160,18 @@ int32_t Run(CallbackSet *set, int id, ArgView *args, int nargs,
     }
     buffers[i] = cv.buffer;
   }
-  if (!set->backend->Execute(variant.exe, buffers, nargs,
-                             const_cast<uint8_t *>(y->ptr), out_bytes, &err)) {
+  if (!set->backend->Execute(variant.exe, buffers, nargs, out_ptr, out_bytes,
+                             &err)) {
     return Fail(set, id, kPjrtError, err);
+  }
+  if (!dense) {
+    uint8_t *dst = const_cast<uint8_t *>(y->ptr);
+    for (size_t k = 0; k < b; k++) {
+      for (size_t j = 0; j < p; j++) {
+        std::memcpy(dst + j * y->strides[1] + k * y->strides[2],
+                    out_ptr + (k * p + j) * n * width, n * width);
+      }
+    }
   }
   return 0;
 }
@@ -136,9 +180,8 @@ template <typename T, int Id>
 int32_t CbFn(const TensorView *x, const TensorView *p, T t, TensorViewMut *y,
              void *ud) {
   auto *set = static_cast<CallbackSet *>(ud);
-  const Dtype d = set->dtype;
   ArgView args[3];
-  if (!LaneArg(x, d, &args[0]) || !LaneArg(p, d, &args[1]))
+  if (!LaneArg(set, 0, x, &args[0]) || !LaneArg(set, 1, p, &args[1]))
     return Fail(set, Id, kBadLayout, kBadInput);
   args[2] = set->ScalarArg(0, t);
   return Run(set, Id, args, 3, y);
@@ -148,10 +191,9 @@ template <typename T, int Id>
 int32_t CbMulFn(const TensorView *x, const TensorView *p, T t,
                 const TensorView *v, TensorViewMut *y, void *ud) {
   auto *set = static_cast<CallbackSet *>(ud);
-  const Dtype d = set->dtype;
   ArgView args[4];
-  if (!LaneArg(x, d, &args[0]) || !LaneArg(p, d, &args[1]) ||
-      !FullArg(v, d, &args[3]))
+  if (!LaneArg(set, 0, x, &args[0]) || !LaneArg(set, 1, p, &args[1]) ||
+      !FullArg(set, 3, v, &args[3]))
     return Fail(set, Id, kBadLayout, kBadInput);
   args[2] = set->ScalarArg(0, t);
   return Run(set, Id, args, 4, y);
@@ -160,9 +202,8 @@ int32_t CbMulFn(const TensorView *x, const TensorView *p, T t,
 template <typename T, int Id>
 int32_t CbInitFn(const TensorView *p, T t, TensorViewMut *y, void *ud) {
   auto *set = static_cast<CallbackSet *>(ud);
-  const Dtype d = set->dtype;
   ArgView args[2];
-  if (!LaneArg(p, d, &args[0]))
+  if (!LaneArg(set, 0, p, &args[0]))
     return Fail(set, Id, kBadLayout, kBadInput);
   args[1] = set->ScalarArg(0, t);
   return Run(set, Id, args, 2, y);
@@ -172,9 +213,8 @@ template <typename T, int Id>
 int32_t CbInitMulFn(const TensorView *p, T t, const TensorView *v,
                     TensorViewMut *y, void *ud) {
   auto *set = static_cast<CallbackSet *>(ud);
-  const Dtype d = set->dtype;
   ArgView args[3];
-  if (!LaneArg(p, d, &args[0]) || !FullArg(v, d, &args[2]))
+  if (!LaneArg(set, 0, p, &args[0]) || !FullArg(set, 2, v, &args[2]))
     return Fail(set, Id, kBadLayout, kBadInput);
   args[1] = set->ScalarArg(0, t);
   return Run(set, Id, args, 3, y);
@@ -184,10 +224,9 @@ template <typename T, int Id>
 int32_t CbMassFn(const TensorView *v, const TensorView *p, T t, T beta,
                  TensorViewMut *y, void *ud) {
   auto *set = static_cast<CallbackSet *>(ud);
-  const Dtype d = set->dtype;
   ArgView args[5];
-  if (!FullArg(v, d, &args[0]) || !LaneArg(p, d, &args[1]) ||
-      !FullArg(y, d, &args[4]))
+  if (!FullArg(set, 0, v, &args[0]) || !LaneArg(set, 1, p, &args[1]) ||
+      !FullArg(set, 4, y, &args[4]))
     return Fail(set, Id, kBadLayout, kBadInput);
   args[2] = set->ScalarArg(0, t);
   args[3] = set->ScalarArg(1, beta);

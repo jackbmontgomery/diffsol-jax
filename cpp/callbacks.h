@@ -89,6 +89,7 @@ struct CallbackSet {
   std::array<Variants, kNumCallbacks> variants;
   AlignedScalar scalars[2];
   Staging staging[kMaxArgs];
+  Staging out_staging;
   uint64_t ncalls = 0;
   uint64_t nstaged = 0;
   uint64_t nviews = 0;

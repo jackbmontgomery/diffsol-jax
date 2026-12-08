@@ -175,6 +175,7 @@ class Model:
         self, eq: Equations, *, solver, linear_solver, matrix_type, max_checkpoints
     ):
         self.eq = eq
+        self.sparse = matrix_type == "faer_sparse"
         api = lib()
         self.id = call(
             api.model_new,
@@ -212,11 +213,18 @@ class Model:
         available = self.eq.available()
         for cb in available:
             self._add(cb, nbatch, 1)
-        multi_p = ()
+        multi_p = []
+        if self.sparse:
+            width = {
+                "nstates": self.eq.nstates,
+                "nparams": self.eq.nparams,
+                "nout": self.eq.nout,
+            }
+            multi_p += [(cb, width[w]) for cb, w in _lower.SPARSITY_PROBE_MULTI_P]
         if kind == "fwd_sens" and self.eq.nparams > 1:
-            multi_p = [(cb, self.eq.nparams) for cb in _lower.FWD_SENS_MULTI_P]
+            multi_p += [(cb, self.eq.nparams) for cb in _lower.FWD_SENS_MULTI_P]
         elif kind == "vjp_bkwd" and ndirections > 1:
-            multi_p = [(cb, ndirections) for cb in _lower.VJP_BKWD_MULTI_P]
+            multi_p += [(cb, ndirections) for cb in _lower.VJP_BKWD_MULTI_P]
         for cb, p in multi_p:
             if cb in available:
                 self._add(cb, nbatch, p)

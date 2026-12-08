@@ -17,6 +17,7 @@ functional transformations (`jax.jit`, `jax.vmap`, `jax.grad`, etc.).
 - Vectorized solves are solved as lanes on a single solve;
 - Using PyTrees as the state;
 - Support for neural differential equations;
+- Sparse jacobians via the `faer_sparse` linear algebra backend;
 
 ## Sharp Bits
 

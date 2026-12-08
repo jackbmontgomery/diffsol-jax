@@ -1,4 +1,4 @@
-# diffsol-jax
+ diffsol-jax
 
 diffsol-jax exposes [diffsol](https://github.com/martinjrobins/diffsol), a Rust
 library of ODE and DAE solvers, as JAX operations. You write the equations as
@@ -6,16 +6,18 @@ ordinary `jax.numpy` functions; the solves run in diffsol.
 
 Features include:
 
-- stiff solvers (BDF, ESDIRK, TR-BDF2) and an explicit solver (Tsitouras 5(4));
-- semi-explicit index-1 DAEs;
-- forward and adjoint derivatives via `jax.grad`, `jax.jacrev`, `jax.jvp` and
-  `jax.jacfwd`;
-- batching via `jax.vmap`, with a vmapped axis becoming lanes of a single solve;
-- using a PyTree as the state and the parameters;
-- single and double precision;
-- support for neural differential equations.
+- FFI calls are wrapped as primitive operations supporting `jacfwd` and
+  `jacrev`;
+- Double and single precision;
+- Forward and adjoint gradient computations;
+- Semi-explicit DAE support;
+- Discrete events: a root condition that triggers a reset of the state;
+- Vectorized solves are solved as lanes on a single solve;
+- Using PyTrees as the state;
+- Support for neural differential equations;
+- Sparse jacobians via the `faer_sparse` linear algebra backend;
 
-## Sharp bits
+## Sharp Bits
 
 - **CPU only, for now.**
 - **No higher-order derivatives.** `grad(grad(...))` does not work.

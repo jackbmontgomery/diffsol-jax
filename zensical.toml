@@ -24,6 +24,7 @@ nav = [
         { "Electrical circuit" = "examples/electrical-circuit/index.md" },
         { "Fitting a predator-prey model" = "examples/fitting-a-predator-prey-model/index.md" },
         { "Neural ODE weather prediction" = "examples/neural-ode-weather-prediction/index.md" },
+        { "Reaction-diffusion PDE" = "examples/reaction-diffusion-pde/index.md" },
     ]},
     { "API reference" = [
         { "Overview" = "api/index.md" },

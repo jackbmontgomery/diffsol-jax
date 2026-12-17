@@ -58,7 +58,6 @@ def test_grad(matrix_type, linear_solver, ad):
     np.testing.assert_allclose(grad, finite_difference(loss, P), rtol=1e-5)
 
 
-# the heat equation on N points, whose Jacobian is tridiagonal: what faer_sparse is for
 N = 16
 U0 = jnp.sin(jnp.pi * (jnp.arange(N) + 1) / (N + 1))
 HEAT_P = jnp.array([0.8])
@@ -87,7 +86,6 @@ def test_sparse_heat_matches_dense():
 
 @pytest.mark.parametrize("ad", ["adjoint", "forward"])
 def test_sparse_heat_grad(ad):
-    # the problems stay in locals: a solve must not outlive its ODEProblem
     sparse, dense = heat_problem(), heat_problem(matrix_type="nalgebra_dense")
 
     def loss(problem):
@@ -122,8 +120,6 @@ def test_sparse_out():
 
 
 def test_sparse_dae():
-    """A mass matrix brings the mass pattern into the sparsity probe."""
-
     def rhs(x, p, t):
         return jnp.array([-p[0] * x[0], x[1] - p[1] * x[0]])
 
@@ -141,7 +137,6 @@ def test_sparse_dae():
 
 
 def test_sparse_events():
-    """`root` and `reset` bring their patterns into the sparsity probe."""
     th, d = 0.5, 0.7
 
     def problem(matrix_type):

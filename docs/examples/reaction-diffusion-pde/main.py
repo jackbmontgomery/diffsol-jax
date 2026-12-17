@@ -2,8 +2,7 @@
 # # Reaction-diffusion PDE
 #
 # A PDE discretized with the method of lines becomes a large ODE system whose
-# Jacobian is sparse: each grid point only talks to its neighbours. This
-# example solves the Fisher-KPP equation
+# Jacobian is sparse. This example solves the Fisher-KPP equation
 #
 # $$\frac{\partial u}{\partial t} = D \frac{\partial^2 u}{\partial x^2} + r u (1 - u),$$
 #
@@ -24,8 +23,8 @@ jax.config.update("jax_enable_x64", True)
 
 # %% [markdown]
 # Discretize $x \in [0, 100]$ on $N = 256$ points with zero-flux boundaries
-# (the edge padding repeats the boundary value). The state is `u` at the grid
-# points, and the parameters are the diffusion coefficient and the growth rate.
+# The state is `u` at the grid points, and the parameters are the diffusion
+# coefficient and the growth rate.
 
 # %%
 N = 256
@@ -45,12 +44,9 @@ p = jnp.array([1.0, 1.0])
 t_eval = jnp.linspace(0.0, 40.0, 9)
 
 # %% [markdown]
-# The two problems differ only in the matrix type. With a sparse matrix type,
-# diffsol finds the sparsity pattern of each callback once, when it first
-# builds the ODE: it probes the derivatives with NaN inputs, and the NaN
-# entries of the outputs are the non-zeros. The pattern is reused for the
-# whole solve, so it must not depend on the input values -- do not branch on
-# an input to decide which outputs to write.
+# The sparse backend probes the derivaties with NaN inputs, and the NaN
+# entries of the ouputs are the non-zeros. The patterns if reused for
+# the whole solve. More information on this can be found [here](https://martinjrobins.github.io/diffsol/specify/closure/sparse_problems.html?highlight=sparsity#sparse-problems).
 
 # %%
 dense = ODEProblem(fisher, state=N, params=2, matrix_type="faer_dense")
@@ -65,7 +61,7 @@ def run(prob, p):
 
 ys_dense = run(dense, p)
 ys_sparse = run(sparse, p)
-print(jnp.abs(ys_dense - ys_sparse).max())  # 0.0 here: the same steps
+print(jnp.abs(ys_dense - ys_sparse).max())
 
 # %% [markdown]
 # The front starts at $x = 10$ and travels right at the Fisher wave speed
@@ -86,9 +82,8 @@ fig.savefig("reaction-diffusion-pde.png")
 #
 # ## The speedup
 #
-# Both backends take the same BDF steps; the difference is the linear solve
-# inside each Newton iteration. Dense LU is $O(N^3)$ per factorization, and
-# the tridiagonal factorization is $O(N)$.
+# Both backends take the same BDF steps. Dense LU is $O(N^3)$
+# per factorization, and the tridiagonal factorization is $O(N)$.
 
 
 # %%
@@ -105,10 +100,9 @@ print(f"faer_dense:  {1e3 * timed(dense):.0f} ms")  # ~140 ms
 print(f"faer_sparse: {1e3 * timed(sparse):.0f} ms")  # ~14 ms
 
 # %% [markdown]
-# A tenfold speedup at $N = 256$, and the gap grows with the grid: refining to
-# $N = 1024$ multiplies the dense factorization cost by $64$ and the sparse
-# one by $4$.
-#
+# A tenfold speedup at $N = 256$. This increases as we increase the resolution and thus
+# the sparsity.
+
 # ## Gradients
 #
 # Gradients go through the sparse backend unchanged. Here is the sensitivity

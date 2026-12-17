@@ -1,7 +1,3 @@
-"""Tests of the `params` layout of a problem and the values its solves take: one flat array of
-parameters, or a pytree whose float-array leaves are the parameters and whose other leaves the
-equations capture as constants."""
-
 import dataclasses
 
 import jax
@@ -64,7 +60,6 @@ def test_grad_structure_matches_flat(ad):
 
 @pytest.mark.parametrize("ad", ["adjoint", "forward"])
 def test_grad_of_y0(ad):
-    """`y0` is a solve argument, so it is differentiable like the parameters."""
     g = jax.grad(lambda y0: tree(y0, LOGISTIC, ad=ad).sum())(Y0)
     # x(t) = x0 e^t / (1 - x0 + x0 e^t) for r = k = 1
     e = jnp.exp(T_EVAL)
@@ -73,9 +68,6 @@ def test_grad_of_y0(ad):
 
 
 def test_y0_as_a_parameter_leaf():
-    """The neural-ODE pattern: `y0` is a leaf of the parameters, so its gradient comes back in
-    the same structure as the rest of them, ready for optax."""
-
     @jax.tree_util.register_dataclass
     @dataclasses.dataclass(frozen=True)
     class WithY0:
@@ -112,13 +104,10 @@ def test_vmap_over_one_leaf():
     rs = jnp.array([0.5, 1.0, 2.0])
     ys = jax.vmap(lambda r: tree(Y0, dataclasses.replace(LOGISTIC, r=r)))(rs)
     loop = jnp.stack([flat(Y0, flat_of(LOGISTIC).at[0].set(r)) for r in rs])
-    # the vmap is one batched solve and the loop is three single-lane solves, so they agree to
-    # the solver accuracy, not to round-off
     np.testing.assert_allclose(ys, loop, rtol=1e-7)
 
 
 def test_vmap_over_y0():
-    """A `vmap` over `y0` becomes lanes of one batched solve, like a `vmap` over the params."""
     y0s = jnp.array([[0.05], [0.1], [0.4]])
     batched = jax.jit(jax.vmap(tree, in_axes=(0, None)))
     ys = batched(y0s, LOGISTIC)
@@ -129,8 +118,6 @@ def test_vmap_over_y0():
 
 
 def test_a_template_of_shapes_needs_no_values():
-    """Only the shapes and dtypes of the parameter leaves are read, so `jax.eval_shape` of the
-    thing being trained is a complete declaration."""
     problem = ODEProblem(
         lambda x, p, t: p.r * x * (1.0 - x / p.k),
         state=1,
@@ -214,7 +201,6 @@ def test_f32_leaf_gets_f32_grad():
 
 
 def test_integer_leaf_is_captured_as_a_constant():
-    """A non-float leaf is compiled into the callbacks, so its value comes from the template."""
     rhs = lambda x, p, t: p["r"] * x * (1.0 - x ** p["n"])
     linear = ODEProblem(rhs, state=1, params={"r": jnp.array(1.0), "n": 1}, dtype=F64)
     cubic = ODEProblem(
@@ -231,7 +217,6 @@ def test_integer_leaf_is_captured_as_a_constant():
 def test_mismatched_params_raise():
     with pytest.raises(DiffsolJaxError, match="does not match the structure"):
         tree(Y0, {"r": jnp.array(1.0), "k": jnp.array(1.0)})
-    # an extra axis on a leaf is not lanes: batching is jax.vmap
     with pytest.raises(DiffsolJaxError, match=r"has the shape \(3,\), expected \(\)"):
         tree(Y0, dataclasses.replace(LOGISTIC, r=jnp.ones(3)))
 

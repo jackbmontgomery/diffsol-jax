@@ -1,6 +1,3 @@
-"""`dtype=float32`, the default: the solver, its callbacks and everything the user sees --
-including the times -- work in f32, and `jax_enable_x64` is not needed at all."""
-
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -12,7 +9,6 @@ jax.config.update("jax_enable_x64", True)
 F32 = jnp.float32
 T_EVAL = jnp.linspace(0.0, 4.0, 5)
 T0, T1 = T_EVAL[0], T_EVAL[-1]
-# what f32 can hold: tight enough to check against f64, loose enough for the Newton solves
 TOL = {"rtol": 1e-5, "atol": 1e-5}
 
 

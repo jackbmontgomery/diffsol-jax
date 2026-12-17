@@ -13,6 +13,19 @@ FWD_SENS_MULTI_P = (
     CallbackId.RESET_JAC,
     CallbackId.RESET_SENS,
 )
+# The calls of the diffsol sparsity probe, which runs when a model with a sparse matrix type
+# builds its ODE: one call per matrix, with a probe column per column (`P` names the width).
+# The other derivative patterns are transposes of these, which the probe does not call.
+SPARSITY_PROBE_MULTI_P = (
+    (CallbackId.RHS_JAC, "nstates"),
+    (CallbackId.RHS_SENS, "nparams"),
+    (CallbackId.OUT_ADJOINT, "nout"),
+    (CallbackId.OUT_SENS, "nparams"),
+    (CallbackId.INIT_SENS, "nparams"),
+    (CallbackId.MASS, "nstates"),
+    (CallbackId.ROOT_SENS, "nparams"),
+    (CallbackId.RESET_SENS, "nparams"),
+)
 VJP_BKWD_MULTI_P = (
     CallbackId.RHS_ADJOINT,
     CallbackId.RHS_SENS_ADJOINT,

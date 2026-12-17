@@ -11,8 +11,6 @@ T0, T1 = T_EVAL[0], T_EVAL[-1]
 X0 = 0.1
 Y0 = jnp.array([X0])
 TOL = {"rtol": 1e-10, "atol": 1e-10}
-# the primitives take every solve option explicitly; the two helpers below must pass the same
-# ones, or the backward solve would miss the checkpoint of the forward solve
 PRIM_KW = {**TOL, "max_steps": 10_000}
 
 F64 = jnp.float64
@@ -44,7 +42,6 @@ ROBERTSON = ODEProblem(robertson_rhs, state=3, params=3, dtype=F64)
 ROBERTSON_TOL = {"rtol": 1e-8, "atol": 1e-10}
 ROBERTSON_P = jnp.array([0.04, 3e7, 1e4])
 Y0_ROB = jnp.array([1.0, 0.0, 0.0])
-# the classic reference solution at t = 40
 ROBERTSON_40 = np.array([0.7158270687193, 9.185534764529e-6, 0.2841637457471])
 
 
@@ -123,15 +120,11 @@ def test_grad(ad):
 def test_forward_and_adjoint_jacobians_agree():
     p = jnp.array([1.2, 1.5])
     fwd = jax.jacfwd(lambda p: logistic(Y0, p, ad="forward"))(p)
-    # jacrev maps over the cotangent: one backward solve with nout * nt directions
     rev = jax.jit(jax.jacrev(lambda p: logistic(Y0, p, ad="adjoint")))(p)
     np.testing.assert_allclose(rev, fwd, rtol=1e-6, atol=1e-10)
 
 
 def test_jacobians_with_either_ad_mode():
-    # one primitive carries both AD rules: jacfwd works with ad="adjoint" (the forward
-    # sensitivities), and jacrev with ad="forward" (their transpose). Both modes are per solve,
-    # so they share one problem and one diffsol solver
     p = jnp.array([1.2, 1.5])
     fwd = jax.jacfwd(lambda p: logistic(Y0, p, ad="adjoint"))(p)
     rev = jax.jacrev(lambda p: logistic(Y0, p, ad="forward"))(p)
@@ -139,7 +132,6 @@ def test_jacobians_with_either_ad_mode():
 
 
 def test_vmap_of_jacrev():
-    # the vmapped lane axis and the jacrev direction axis go through one backward solve
     params = jnp.array([[0.5, 1.0], [1.0, 1.0], [2.0, 1.5]])
 
     def f(p):
@@ -154,8 +146,6 @@ def test_vmap_of_grad():
     params = jnp.array([[0.5, 1.0], [1.0, 1.0], [2.0, 1.5]])
     grads = jax.jit(jax.vmap(jax.grad(loss)))(params)
     loop = jnp.stack([jax.grad(loss)(p) for p in params])
-    # a batched solve takes one step sequence for all the lanes, and the backward pass uses the
-    # default adjoint tolerances: the lanes agree to the solver accuracy, not to round-off
     np.testing.assert_allclose(grads, loop, rtol=1e-6)
 
 
@@ -216,8 +206,6 @@ def test_evicted_checkpoint_is_recomputed():
 
 
 def test_grad_of_scan_with_more_solves_than_checkpoints():
-    """`jax.grad` of a scan runs all the forward solves before the backward solves, so most of
-    the checkpoints are freed; the backward solves run the forward solves again."""
     problem = LOGISTIC.replace(max_checkpoints=2)
 
     def f(p):
@@ -251,7 +239,6 @@ def _bkwd(problem, handle, params, ct, **over):
 
 
 def _fwd(problem, params, **over):
-    """`params` here is the internal vector `[p0, p1, y0]` that the primitives take."""
     from diffsol_jax import _primitives
 
     kw = {"problem": problem, **PRIM_KW, **over}
@@ -277,7 +264,6 @@ def test_mixed_handles_are_not_used():
     ys, h = _fwd(LOGISTIC, p)
     ct = jnp.ones_like(ys)
     expected = _bkwd(LOGISTIC, h, p, ct)
-    # lane 1 has the id of a different forward solve
     _, other = _fwd(LOGISTIC, p[1:])
     before = LOGISTIC.num_recomputes()
     grad = _bkwd(LOGISTIC, h.at[1].set(other[0]), p, ct)
@@ -335,8 +321,6 @@ def test_lanes_come_from_vmap_only():
     with pytest.raises(DiffsolJaxError, match="batch with jax.vmap"):
         solve(LOGISTIC, jnp.ones((3, 1)), p, T0, T1, saveat=T_EVAL)
     lanes = jax.vmap(lambda y0: logistic(y0, p))(jnp.ones((3, 1)) * X0)
-    # one batched solve takes one step sequence for all its lanes, so it agrees with a loop of
-    # single-lane solves to the solver accuracy, not to round-off
     np.testing.assert_allclose(lanes, jnp.stack([logistic(Y0, p)] * 3), rtol=1e-7)
 
 

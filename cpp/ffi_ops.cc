@@ -155,17 +155,20 @@ ffi::Error Acquire(int64_t model_id, double rtol, double atol, double t0,
 // Check `params [*B, np]` against the model and return `B`.
 ffi::Error Lanes(const std::shared_ptr<Model> &model,
                  const ffi::AnyBuffer &params, size_t *nbatch) {
+  if (!model) {
+    return ffi::Error::InvalidArgument(
+        "unknown diffsol model: the ODEProblem was freed before the solve "
+        "ran; keep it alive until its results are materialized");
+  }
   auto dims = params.dimensions();
-  size_t np = model ? model->config().nparams : 0;
+  size_t np = model->config().nparams;
   if (dims.size() < 1 || static_cast<size_t>(dims.back()) != np) {
     return ffi::Error::InvalidArgument(
         "params must have the shape [..., nparams]");
   }
-  if (model) {
-    if (auto e = CheckDtype("params", params, model->config().dtype);
-        e.failure()) {
-      return e;
-    }
+  if (auto e = CheckDtype("params", params, model->config().dtype);
+      e.failure()) {
+    return e;
   }
   *nbatch = Product(dims, dims.size() - 1);
   return ffi::Error::Success();

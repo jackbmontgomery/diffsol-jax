@@ -72,9 +72,6 @@ class Equations:
     def callbacks(self) -> dict[CallbackId, Callback]:
         return _callbacks(self)
 
-    def available(self) -> list[CallbackId]:
-        return list(_callbacks(self))
-
 
 def _at(f, i, args):
     return lambda a: f(*args[:i], a, *args[i + 1 :])
@@ -225,15 +222,32 @@ def solution_layout(out, state: Layout, params: Layout, dtype) -> Layout:
 def build(
     rhs,
     out,
-    flat_mass,
-    flat_root,
-    flat_reset,
-    nroots,
+    mass,
+    algebraic,
+    root,
+    reset,
     state: Layout,
     params: Layout,
     solution: Layout,
     dtype,
 ):
+    if algebraic is not None:
+        flat_mass = diagonal_mass(state.mask(algebraic), dtype)
+    else:
+        flat_mass = over_flat(mass, "mass", state, params, state)
+        if flat_mass is not None:
+            check_mass_is_linear(flat_mass, state.n, params.n, dtype)
+
+    nroots = 0
+    flat_root = flat_reset = None
+    if root is not None:
+        roots = traced_layout(root, "root", state, params, dtype)
+        if roots.n < 1:
+            raise DiffsolJaxError("root must have at least one entry")
+        nroots = roots.n
+        flat_root = over_flat(root, "root", state, params, roots)
+        flat_reset = over_flat(reset, "reset", state, params, state)
+
     nparams = params.n
 
     def over_params(f):

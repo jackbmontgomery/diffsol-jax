@@ -87,6 +87,11 @@ class ODEProblem:
             raise DiffsolJaxError("rhs must be a function rhs(y, p, t) -> y-like")
         if mass is not None and algebraic is not None:
             raise DiffsolJaxError("give mass or algebraic, not both")
+        if (mass is not None or algebraic is not None) and solver == "tsit45":
+            raise DiffsolJaxError(
+                "a problem with a mass matrix (a DAE) needs an implicit solver: "
+                "solver='bdf', 'esdirk34' or 'tr_bdf2'"
+            )
         if (root is None) != (reset is None):
             raise DiffsolJaxError(
                 "give root and reset together: a root without a reset would end the "
@@ -134,39 +139,19 @@ class ODEProblem:
         self.nout = 0 if out is None else self.solution.n
         self.nsolution = self.solution.n
 
-        flat_mass = self._flat_mass(mass, algebraic)
-        if flat_mass is not None and solver == "tsit45":
-            raise DiffsolJaxError(
-                "a problem with a mass matrix (a DAE) needs an implicit solver: "
-                "solver='bdf', 'esdirk34' or 'tr_bdf2'"
-            )
-        self.nroots = 0
-        flat_root = flat_reset = None
-        if root is not None:
-            roots = _equations.traced_layout(
-                root, "root", self.state, self.params, self.dtype
-            )
-            if roots.n < 1:
-                raise DiffsolJaxError("root must have at least one entry")
-            self.nroots = roots.n
-            flat_root = _equations.over_flat(
-                root, "root", self.state, self.params, roots
-            )
-            flat_reset = _equations.over_flat(
-                reset, "reset", self.state, self.params, self.state
-            )
         self.eq = _equations.build(
             rhs,
             out,
-            flat_mass,
-            flat_root,
-            flat_reset,
-            self.nroots,
+            mass,
+            algebraic,
+            root,
+            reset,
             self.state,
             self.params,
             self.solution,
             self.dtype,
         )
+        self.nroots = self.eq.nroots
         self._model = Model(
             self.eq,
             solver=solver,
@@ -174,19 +159,6 @@ class ODEProblem:
             matrix_type=matrix_type,
             max_checkpoints=max_checkpoints,
         )
-
-    def _flat_mass(self, mass, algebraic):
-        """The mass matrix action over the flat state, from `mass` or the `algebraic` mask."""
-        if algebraic is not None:
-            return _equations.diagonal_mass(self.state.mask(algebraic), self.dtype)
-        flat_mass = _equations.over_flat(
-            mass, "mass", self.state, self.params, self.state
-        )
-        if flat_mass is not None:
-            _equations.check_mass_is_linear(
-                flat_mass, self.nstates, self.nparams, self.dtype
-            )
-        return flat_mass
 
     def __repr__(self):
         parts = [repr(self.state), repr(self.params)]
@@ -235,7 +207,3 @@ class ODEProblem:
         """How many backward solves had to re-run their forward solve, because the
         checkpoint had been evicted."""
         return self._model.num_recomputes()
-
-    def callback_stats(self, nbatch: int, reset: bool = False):
-        """The callback counters `(ncalls, nstaged, nviews)` for the given batch size."""
-        return self._model.callback_stats(nbatch, reset)

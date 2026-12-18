@@ -210,7 +210,7 @@ class Model:
         )
 
     def ensure_callbacks(self, kind, nbatch, ndirections=1):
-        available = self.eq.available()
+        available = self.eq.callbacks()
         for cb in available:
             self._add(cb, nbatch, 1)
         multi_p = []

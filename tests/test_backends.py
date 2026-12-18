@@ -6,7 +6,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from diffsol_jax import ODEProblem, solve
+from diffsol_jax import DiffsolJaxError, ODEProblem, solve
 
 jax.config.update("jax_enable_x64", True)
 
@@ -157,8 +157,6 @@ def test_sparse_events():
     np.testing.assert_allclose(sparse, dense, rtol=1e-8)
 
 
-@pytest.mark.parametrize("matrix_type", MATRIX_TYPES)
-def test_klu_needs_suitesparse(matrix_type):
-    problem = logistic_problem(matrix_type=matrix_type, linear_solver="klu")
-    with pytest.raises(Exception, match="Klu solver not supported"):
-        solve(problem, Y0, P, T0, T1, saveat=T_EVAL, **TOL)
+def test_klu_needs_suitesparse():
+    with pytest.raises(DiffsolJaxError, match="suitesparse"):
+        logistic_problem(matrix_type="faer_sparse", linear_solver="klu")

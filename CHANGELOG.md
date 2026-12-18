@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.0](https://github.com/jackbmontgomery/diffsol-jax/compare/v0.1.0...v0.2.0) (2026-12-18)
+
+
+### Features
+
+* fall back to per-lane solves for vmap with events ([382bda2](https://github.com/jackbmontgomery/diffsol-jax/commit/382bda2608f6c9efa6dbada7fcfd1413d9bb4740))
+* gradients through events via forward sensitivities ([1aeb7e7](https://github.com/jackbmontgomery/diffsol-jax/commit/1aeb7e7c6bad2bb6db7e7d37efb2d9e888389a3d))
+* support discrete events with root and reset functions ([d12608c](https://github.com/jackbmontgomery/diffsol-jax/commit/d12608c5d4a4baf875a18fdb05387a9a6577a281))
+
+
+### Bug Fixes
+
+* accept the padded column strides of the faer matrix types ([0243c78](https://github.com/jackbmontgomery/diffsol-jax/commit/0243c78455a2d97d6a5edba7bb2861d3f207c775))
+* precompile the variants the faer_sparse sparsity probe calls ([7e8683e](https://github.com/jackbmontgomery/diffsol-jax/commit/7e8683ed5c05527d1aa3a8492f5dd1d9a16e5aff))
+* reject linear_solver='klu' when the problem is built ([246f190](https://github.com/jackbmontgomery/diffsol-jax/commit/246f19070054c57e1f8106b0d4fc4ac352d24288))
+* report a freed model instead of a params shape mismatch ([91e4732](https://github.com/jackbmontgomery/diffsol-jax/commit/91e4732b0aeb9bfddf13330ccf4088fa252b8081))
+
+
+### Documentation
+
+* add a discrete events page ([a88fea1](https://github.com/jackbmontgomery/diffsol-jax/commit/a88fea1104a8a3e75ab6f26bab019bdd14a1e255))
+* add a reaction-diffusion PDE example ([59de6c0](https://github.com/jackbmontgomery/diffsol-jax/commit/59de6c07f207d5c9fc818e23cb61ad506bcc452b))
+* add sparse jacobians to list of features ([ffd3d2d](https://github.com/jackbmontgomery/diffsol-jax/commit/ffd3d2de991943b95d34b9ed82e84e0f3bc80933))
+
 ## 0.1.0 (2026-12-03)
 
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "diffsol-jax"
-version = "0.1.0"
+version = "0.2.0"
 description = "diffsol solves as JAX operations: write the ODE equations as JAX functions, use them in jax.jit, jax.vmap and jax.grad."
 readme = "README.md"
 requires-python = ">=3.12"

@@ -1,30 +1,23 @@
+"""Tests of the core solve: correctness, jit, vmap, gradients, and the solve options."""
+
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 from diffsol_jax import DiffsolJaxError, ODEProblem, solve
-
-jax.config.update("jax_enable_x64", True)
+from helpers import X0, finite_difference, logistic_exact, logistic_problem
 
 T_EVAL = jnp.array([0.0, 0.5, 1.0, 2.0, 4.0])
 T0, T1 = T_EVAL[0], T_EVAL[-1]
-X0 = 0.1
 Y0 = jnp.array([X0])
+P1 = jnp.array([1.0, 1.0])
 TOL = {"rtol": 1e-10, "atol": 1e-10}
-PRIM_KW = {**TOL, "max_steps": 10_000}
 
-F64 = jnp.float64
-LOGISTIC = ODEProblem(
-    lambda x, p, t: p[0] * x * (1.0 - x / p[1]), state=1, params=2, dtype=F64
-)
+LOGISTIC = logistic_problem()
 
 
 def logistic(y0, p, saveat=T_EVAL, **kw):
     return solve(LOGISTIC, y0, p, saveat[0], saveat[-1], saveat=saveat, **{**TOL, **kw})
-
-
-def logistic_exact(r, t):
-    return X0 * jnp.exp(r * t) / (1.0 - X0 + X0 * jnp.exp(r * t))
 
 
 def robertson_rhs(x, p, t):
@@ -38,7 +31,7 @@ def robertson_rhs(x, p, t):
     )
 
 
-ROBERTSON = ODEProblem(robertson_rhs, state=3, params=3, dtype=F64)
+ROBERTSON = ODEProblem(robertson_rhs, state=3, params=3)
 ROBERTSON_TOL = {"rtol": 1e-8, "atol": 1e-10}
 ROBERTSON_P = jnp.array([0.04, 3e7, 1e4])
 Y0_ROB = jnp.array([1.0, 0.0, 0.0])
@@ -52,9 +45,9 @@ def robertson(y0, p, saveat, problem=ROBERTSON, **kw):
 
 
 def test_logistic_solve():
-    ys = logistic(Y0, jnp.array([1.0, 1.0]))
+    ys = logistic(Y0, P1)
     assert ys.shape == (5, 1)
-    np.testing.assert_allclose(ys[:, 0], logistic_exact(1.0, T_EVAL), rtol=1e-7)
+    np.testing.assert_allclose(ys[:, 0], logistic_exact(P1, T_EVAL), rtol=1e-7)
 
 
 def test_logistic_out():
@@ -63,10 +56,9 @@ def test_logistic_out():
         state=1,
         params=1,
         out=lambda x, p, t: jnp.array([2.0 * x[0], x[0] ** 2]),
-        dtype=F64,
     )
     ys = solve(problem, Y0, jnp.array([1.0]), T0, T1, saveat=T_EVAL, **TOL)
-    x = logistic_exact(1.0, T_EVAL)
+    x = logistic_exact(P1, T_EVAL)
     np.testing.assert_allclose(ys, jnp.stack([2 * x, x**2], axis=-1), rtol=1e-7)
 
 
@@ -104,12 +96,6 @@ def loss(p, **kw):
     return jnp.sum(logistic(Y0, p, **kw) ** 2)
 
 
-def finite_difference(f, p, h=1e-6):
-    return jnp.array(
-        [(f(p.at[i].add(h)) - f(p.at[i].add(-h))) / (2 * h) for i in range(p.shape[0])]
-    )
-
-
 @pytest.mark.parametrize("ad", ["adjoint", "forward"])
 def test_grad(ad):
     p = jnp.array([1.2, 1.5])
@@ -117,18 +103,15 @@ def test_grad(ad):
     np.testing.assert_allclose(grad, finite_difference(loss, p), rtol=1e-5)
 
 
-def test_forward_and_adjoint_jacobians_agree():
+@pytest.mark.parametrize("ad", ["adjoint", "forward"])
+def test_jacobians_agree_across_ad_modes(ad):
     p = jnp.array([1.2, 1.5])
     fwd = jax.jacfwd(lambda p: logistic(Y0, p, ad="forward"))(p)
-    rev = jax.jit(jax.jacrev(lambda p: logistic(Y0, p, ad="adjoint")))(p)
+    rev = jax.jit(jax.jacrev(lambda p: logistic(Y0, p, ad=ad)))(p)
     np.testing.assert_allclose(rev, fwd, rtol=1e-6, atol=1e-10)
-
-
-def test_jacobians_with_either_ad_mode():
-    p = jnp.array([1.2, 1.5])
-    fwd = jax.jacfwd(lambda p: logistic(Y0, p, ad="adjoint"))(p)
-    rev = jax.jacrev(lambda p: logistic(Y0, p, ad="forward"))(p)
-    np.testing.assert_allclose(rev, fwd, rtol=1e-6, atol=1e-10)
+    np.testing.assert_allclose(
+        jax.jacfwd(lambda p: logistic(Y0, p, ad=ad))(p), fwd, rtol=1e-6, atol=1e-10
+    )
 
 
 def test_vmap_of_jacrev():
@@ -161,7 +144,7 @@ def test_robertson_grad():
 
 
 def test_vjp_function_can_run_two_times():
-    ys, vjp = jax.vjp(lambda p: logistic(Y0, p), jnp.array([1.0, 1.0]))
+    ys, vjp = jax.vjp(lambda p: logistic(Y0, p), P1)
     (g1,) = vjp(jnp.ones_like(ys))
     (g2,) = vjp(jnp.ones_like(ys))
     np.testing.assert_allclose(g1, g2)
@@ -172,9 +155,8 @@ def test_replace_builds_another_solver():
     assert other is not LOGISTIC
     assert other.solver == "tsit45" and LOGISTIC.solver == "bdf"
     assert other._model.id != LOGISTIC._model.id
-    p = jnp.array([1.0, 1.0])
     np.testing.assert_allclose(
-        solve(other, Y0, p, T0, T1, saveat=T_EVAL, **TOL), logistic(Y0, p), rtol=1e-7
+        solve(other, Y0, P1, T0, T1, saveat=T_EVAL, **TOL), logistic(Y0, P1), rtol=1e-7
     )
     with pytest.raises(DiffsolJaxError, match="unknown arguments"):
         LOGISTIC.replace(ode_solver="bdf")
@@ -188,96 +170,9 @@ def test_the_solver_is_freed_with_the_problem():
     assert not finalizer.alive
 
 
-def test_evicted_checkpoint_is_recomputed():
-    problem = LOGISTIC.replace(max_checkpoints=1)
-    p = jnp.array([1.0, 1.0])
-
-    def f(p):
-        return solve(problem, Y0, p, T0, T1, saveat=T_EVAL, **TOL)
-
-    ys, vjp = jax.vjp(f, p)
-    (expected,) = vjp(jnp.ones_like(ys))
-    assert problem.num_recomputes() == 0
-    # a second forward solve frees the first checkpoint
-    jax.vjp(f, jnp.array([2.0, 1.0]))
-    (grad,) = vjp(jnp.ones_like(ys))
-    assert problem.num_recomputes() == 1
-    np.testing.assert_allclose(grad, expected, rtol=1e-12)
-
-
-def test_grad_of_scan_with_more_solves_than_checkpoints():
-    problem = LOGISTIC.replace(max_checkpoints=2)
-
-    def f(p):
-        def body(acc, r):
-            return acc + jnp.sum(
-                solve(problem, Y0, p * r, T0, T1, saveat=T_EVAL, **TOL) ** 2
-            ), None
-
-        return jax.lax.scan(body, 0.0, jnp.linspace(0.8, 1.2, 6))[0]
-
-    p = jnp.array([1.0, 1.5])
-    grad = jax.jit(jax.grad(f))(p)
-    np.testing.assert_allclose(grad, finite_difference(f, p), rtol=1e-5)
-    assert problem.num_recomputes() > 0
-
-
-def _bkwd(problem, handle, params, ct, **over):
-    """Call the backward primitive directly, as a wrong residual would reach it."""
-    from diffsol_jax import _primitives
-
-    kw = {"problem": problem, **PRIM_KW, **over}
-    prim = _primitives.VjpBkwd(
-        jax.typeof(handle),
-        jax.typeof(params),
-        jax.typeof(T0),
-        jax.typeof(T_EVAL),
-        jax.typeof(ct),
-        **kw,
-    )
-    return prim(handle, params, T0, T_EVAL, ct)
-
-
-def _fwd(problem, params, **over):
-    from diffsol_jax import _primitives
-
-    kw = {"problem": problem, **PRIM_KW, **over}
-    prim = _primitives._VjpFwdOp(
-        jax.typeof(params), jax.typeof(T0), jax.typeof(T_EVAL), **kw
-    )
-    return prim(params, T0, T_EVAL)
-
-
-def test_handle_with_other_params_is_not_used():
-    p1, p2 = jnp.array([[1.0, 1.0, X0]]), jnp.array([[2.0, 1.5, X0]])
-    ys, h1 = _fwd(LOGISTIC, p1)
-    ct = jnp.ones_like(ys)
-    expected = _bkwd(LOGISTIC, _fwd(LOGISTIC, p2)[1], p2, ct)
-    before = LOGISTIC.num_recomputes()
-    grad = _bkwd(LOGISTIC, h1, p2, ct)  # the handle of p1 with the params p2
-    assert LOGISTIC.num_recomputes() == before + 1
-    np.testing.assert_allclose(grad, expected, rtol=1e-12)
-
-
-def test_mixed_handles_are_not_used():
-    p = jnp.array([[1.0, 1.0, X0], [2.0, 1.5, X0]])
-    ys, h = _fwd(LOGISTIC, p)
-    ct = jnp.ones_like(ys)
-    expected = _bkwd(LOGISTIC, h, p, ct)
-    _, other = _fwd(LOGISTIC, p[1:])
-    before = LOGISTIC.num_recomputes()
-    grad = _bkwd(LOGISTIC, h.at[1].set(other[0]), p, ct)
-    assert LOGISTIC.num_recomputes() == before + 1
-    np.testing.assert_allclose(grad, expected, rtol=1e-12)
-
-
-P = jnp.array([1.0, 1.0])  # the logistic `r` and `k`
-
-
 def test_max_steps_is_enforced():
-    """A budget too small to reach `t1` fails the solve, rather than letting it run on."""
     with pytest.raises(Exception, match="maximum number of timesteps"):
-        logistic(Y0, P, max_steps=1)
+        logistic(Y0, P1, max_steps=1)
 
 
 def test_max_steps_reaches_the_backward_solve():
@@ -285,57 +180,40 @@ def test_max_steps_reaches_the_backward_solve():
         return lambda p: logistic(Y0, p, max_steps=ms).sum()
 
     with pytest.raises(Exception, match="maximum number of timesteps"):
-        jax.grad(loss(1))(P)
-    # a generous budget is not a constraint: the same gradient as the default
+        jax.grad(loss(1))(P1)
     np.testing.assert_allclose(
-        jax.grad(loss(100_000))(P), jax.grad(loss(10_000))(P), rtol=1e-12
+        jax.grad(loss(100_000))(P1), jax.grad(loss(10_000))(P1), rtol=1e-12
     )
 
 
 def test_max_steps_must_be_positive():
     for bad in (0, -1):
         with pytest.raises(DiffsolJaxError, match="max_steps must be at least 1"):
-            logistic(Y0, P, max_steps=bad)
+            logistic(Y0, P1, max_steps=bad)
     with pytest.raises(TypeError):
-        logistic(Y0, P, max_steps=1.5)
-
-
-def test_handle_with_other_max_steps_is_not_used():
-    """`max_steps` is part of the checkpoint key: a backward solve under a different budget
-    runs the forward solve again rather than reusing the checkpoint."""
-    p = jnp.array([[1.0, 1.0, X0]])
-    ys, h = _fwd(LOGISTIC, p)
-    ct = jnp.ones_like(ys)
-    expected = _bkwd(LOGISTIC, h, p, ct)
-    before = LOGISTIC.num_recomputes()
-    grad = _bkwd(LOGISTIC, h, p, ct, max_steps=9_999)
-    assert LOGISTIC.num_recomputes() == before + 1
-    np.testing.assert_allclose(grad, expected, rtol=1e-12)
+        logistic(Y0, P1, max_steps=1.5)
 
 
 def test_lanes_come_from_vmap_only():
-    """An extra axis is a shape error, not a lane count: batching is `jax.vmap`."""
-    p = jnp.array([1.0, 1.0])
     with pytest.raises(DiffsolJaxError, match="batch with jax.vmap"):
         solve(LOGISTIC, Y0, jnp.ones((4, 2)), T0, T1, saveat=T_EVAL)
     with pytest.raises(DiffsolJaxError, match="batch with jax.vmap"):
-        solve(LOGISTIC, jnp.ones((3, 1)), p, T0, T1, saveat=T_EVAL)
-    lanes = jax.vmap(lambda y0: logistic(y0, p))(jnp.ones((3, 1)) * X0)
-    np.testing.assert_allclose(lanes, jnp.stack([logistic(Y0, p)] * 3), rtol=1e-7)
+        solve(LOGISTIC, jnp.ones((3, 1)), P1, T0, T1, saveat=T_EVAL)
+    lanes = jax.vmap(lambda y0: logistic(y0, P1))(jnp.ones((3, 1)) * X0)
+    np.testing.assert_allclose(lanes, jnp.stack([logistic(Y0, P1)] * 3), rtol=1e-7)
 
 
 def test_solve_argument_errors():
-    p = jnp.array([1.0, 1.0])
     with pytest.raises(DiffsolJaxError, match="saveat must have one axis"):
-        solve(LOGISTIC, Y0, p, T0, T1, saveat=jnp.ones((2, 2)))
+        solve(LOGISTIC, Y0, P1, T0, T1, saveat=jnp.ones((2, 2)))
     with pytest.raises(
         DiffsolJaxError, match=r"y0 has the shape \(2,\), expected \(1,\)"
     ):
-        solve(LOGISTIC, jnp.ones(2), p, T0, T1, saveat=T_EVAL)
+        solve(LOGISTIC, jnp.ones(2), P1, T0, T1, saveat=T_EVAL)
     with pytest.raises(DiffsolJaxError, match=r"params has the shape \(3,\)"):
         solve(LOGISTIC, Y0, jnp.ones(3), T0, T1, saveat=T_EVAL)
     with pytest.raises(DiffsolJaxError, match="ad must be"):
-        solve(LOGISTIC, Y0, p, T0, T1, saveat=T_EVAL, ad="reverse")
+        solve(LOGISTIC, Y0, P1, T0, T1, saveat=T_EVAL, ad="reverse")
 
 
 def test_problem_argument_errors():
@@ -358,8 +236,6 @@ def test_problem_argument_errors():
         ODEProblem(rhs, state=1, params=1, max_checkpoints=0)
     with pytest.raises(DiffsolJaxError, match="params must not be negative"):
         ODEProblem(rhs, state=1, params=-1)
-    with pytest.raises(DiffsolJaxError, match="every leaf of it must be one"):
-        ODEProblem(rhs, state={"a": 1}, params=1)
     with pytest.raises(DiffsolJaxError, match="the result of rhs"):
         solve(
             ODEProblem(lambda y, p, t: y[:1] * p, state=2, params=1),

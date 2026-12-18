@@ -3,22 +3,16 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from diffsol_jax import DiffsolJaxError, ODEProblem, solve
-
-jax.config.update("jax_enable_x64", True)
+from helpers import logistic_problem, logistic_rhs
 
 F32 = jnp.float32
 T_EVAL = jnp.linspace(0.0, 4.0, 5)
 T0, T1 = T_EVAL[0], T_EVAL[-1]
 TOL = {"rtol": 1e-5, "atol": 1e-5}
 
-
-def logistic(y, p, t):
-    return p[0] * y * (1.0 - y / p[1])
-
-
 P32, Y032 = jnp.array([1.0, 2.0], F32), jnp.array([0.1], F32)
-LOGISTIC32 = ODEProblem(logistic, state=1, params=2, dtype=F32)
-LOGISTIC64 = ODEProblem(logistic, state=1, params=2, dtype=jnp.float64)
+LOGISTIC32 = logistic_problem(dtype=F32)
+LOGISTIC64 = logistic_problem(dtype=jnp.float64)
 REFERENCE = {"rtol": 1e-12, "atol": 1e-12}
 
 
@@ -186,7 +180,7 @@ def test_f32_works_without_jax_enable_x64():
     was_x64 = jax.config.read("jax_enable_x64")
     jax.config.update("jax_enable_x64", False)
     try:
-        problem = ODEProblem(logistic, state=1, params=2, dtype=F32)
+        problem = logistic_problem(dtype=F32)
         ys = solve(problem, Y032, P32, 0.0, 4.0, saveat=T_EVAL, **TOL)
         assert ys.dtype == F32
         g = jax.grad(
@@ -202,7 +196,7 @@ def test_f64_still_needs_jax_enable_x64():
     jax.config.update("jax_enable_x64", False)
     try:
         with pytest.raises(DiffsolJaxError, match="dtype=float64 needs jax_enable_x64"):
-            ODEProblem(logistic, state=1, params=2, dtype=jnp.float64)
+            logistic_problem(dtype=jnp.float64)
     finally:
         jax.config.update("jax_enable_x64", was_x64)
 
@@ -241,4 +235,4 @@ def test_replace_keeps_the_dtype():
 def test_an_unsupported_dtype_is_rejected():
     for bad in (jnp.float16, jnp.int32, "f16", object()):
         with pytest.raises(DiffsolJaxError, match="dtype must be float32 or float64"):
-            ODEProblem(logistic, state=1, params=2, dtype=bad)
+            ODEProblem(logistic_rhs, state=1, params=2, dtype=bad)

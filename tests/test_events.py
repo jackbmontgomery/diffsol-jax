@@ -5,8 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from diffsol_jax import DiffsolJaxError, ODEProblem, solve
-
-jax.config.update("jax_enable_x64", True)
+from helpers import finite_difference
 
 SOLVERS = ["bdf", "esdirk34", "tr_bdf2", "tsit45"]
 TOL = {"rtol": 1e-10, "atol": 1e-10}
@@ -20,7 +19,6 @@ T0, T1 = T_EVAL[0], T_EVAL[-1]
 
 
 def dosing_problem(**kw):
-    kw.setdefault("dtype", jnp.float64)
     return ODEProblem(
         lambda y, p, t: -p[0] * y,
         state=1,
@@ -85,7 +83,6 @@ def test_bouncing_ball_matches_analytic(solver):
         root=lambda y, p, t: jnp.where(y[1] < 0, y[0], 1.0),
         reset=lambda y, p, t: jnp.array([y[0], -p[1] * y[1]]),
         solver=solver,
-        dtype=jnp.float64,
     )
     y0 = jnp.array([1.0, 0.0])
     ys = solve(problem, y0, BALL_P, 0.0, BALL_T[-1], saveat=BALL_T, **TOL)
@@ -99,18 +96,12 @@ def test_pytree_state_events():
         params=2,
         root=lambda y, p, t: jnp.where(y["v"][0] < 0, y["x"][0], 1.0),
         reset=lambda y, p, t: {"x": y["x"], "v": -p[1] * y["v"]},
-        dtype=jnp.float64,
     )
     y0 = {"x": jnp.array([1.0]), "v": jnp.array([0.0])}
     ys = solve(problem, y0, BALL_P, 0.0, BALL_T[-1], saveat=BALL_T, **TOL)
     expected = ball_exact(BALL_T)
     np.testing.assert_allclose(ys["x"][:, 0], expected[:, 0], rtol=1e-6, atol=1e-8)
     np.testing.assert_allclose(ys["v"][:, 0], expected[:, 1], rtol=1e-6, atol=1e-8)
-
-
-def finite_difference(f, x, eps=1e-6):
-    basis = jnp.eye(x.shape[0])
-    return jnp.array([(f(x + eps * e) - f(x - eps * e)) / (2 * eps) for e in basis])
 
 
 def test_grad_through_events_matches_analytic():
@@ -146,7 +137,6 @@ def test_grad_bouncing_ball_matches_finite_differences():
         params=2,
         root=lambda y, p, t: jnp.where(y[1] < 0, y[0], 1.0),
         reset=lambda y, p, t: jnp.array([y[0], -p[1] * y[1]]),
-        dtype=jnp.float64,
     )
     y0 = jnp.array([1.0, 0.0])
 

@@ -57,7 +57,9 @@ class ODEProblem:
             solve continues from after a root of `root`.
         solver: the diffsol solver: `"bdf"`, `"esdirk34"`, `"tr_bdf2"`, or `"tsit45"`
             (explicit, so not for a DAE).
-        linear_solver: `"default"`, `"lu"`, or `"klu"`.
+        linear_solver: `"default"`, `"lu"`, or `"klu"`. `"klu"` needs a build of the
+            native library with diffsol's `suitesparse` feature, which the released
+            builds do not enable.
         matrix_type: `"nalgebra_dense"`, `"faer_dense"`, or `"faer_sparse"`.
         max_checkpoints: how many adjoint checkpoints to keep alive at once.
         dtype: the scalar type the solver works in: `float32` or `float64`. Defaults to
@@ -92,6 +94,11 @@ class ODEProblem:
             )
         if max_checkpoints < 1:
             raise DiffsolJaxError("max_checkpoints must be at least 1")
+        if linear_solver == "klu":
+            raise DiffsolJaxError(
+                "linear_solver='klu' needs a build of the native library with diffsol's "
+                "suitesparse feature, which this build does not enable"
+            )
         # the arguments as given, so that `replace` can rebuild the problem
         self._declared = {
             "rhs": rhs,

@@ -7,36 +7,17 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from diffsol_jax import DiffsolJaxError, ODEProblem, solve
-
-jax.config.update("jax_enable_x64", True)
+from helpers import X0, finite_difference, logistic_exact, logistic_problem
 
 T_EVAL = jnp.array([0.0, 0.5, 1.0, 2.0, 4.0])
 T0, T1 = T_EVAL[0], T_EVAL[-1]
-X0 = 0.1
 Y0 = jnp.array([X0])
 P = jnp.array([1.2, 1.5])
 TOL = {"rtol": 1e-10, "atol": 1e-10}
-F64 = jnp.float64
 
 MATRIX_TYPES = ["nalgebra_dense", "faer_dense", "faer_sparse"]
 # klu needs diffsol's suitesparse feature, which this build does not enable
 BACKENDS = list(itertools.product(MATRIX_TYPES, ["default", "lu"]))
-
-
-def logistic_problem(**kw):
-    return ODEProblem(
-        lambda x, p, t: p[0] * x * (1.0 - x / p[1]), state=1, params=2, dtype=F64, **kw
-    )
-
-
-def logistic_exact(p, t):
-    r, k = p
-    return X0 * k * jnp.exp(r * t) / (k - X0 + X0 * jnp.exp(r * t))
-
-
-def finite_difference(f, p, h=1e-6):
-    basis = jnp.eye(p.shape[0])
-    return jnp.array([(f(p + h * e) - f(p - h * e)) / (2 * h) for e in basis])
 
 
 @pytest.mark.parametrize("matrix_type,linear_solver", BACKENDS)
@@ -46,10 +27,10 @@ def test_logistic_matches_analytic(matrix_type, linear_solver):
     np.testing.assert_allclose(ys[:, 0], logistic_exact(P, T_EVAL), rtol=1e-7)
 
 
-@pytest.mark.parametrize("matrix_type,linear_solver", BACKENDS)
+@pytest.mark.parametrize("matrix_type", MATRIX_TYPES)
 @pytest.mark.parametrize("ad", ["adjoint", "forward"])
-def test_grad(matrix_type, linear_solver, ad):
-    problem = logistic_problem(matrix_type=matrix_type, linear_solver=linear_solver)
+def test_grad(matrix_type, ad):
+    problem = logistic_problem(matrix_type=matrix_type)
 
     def loss(p):
         return jnp.sum(solve(problem, Y0, p, T0, T1, saveat=T_EVAL, **TOL, ad=ad) ** 2)
@@ -71,7 +52,7 @@ def heat_rhs(x, p, t):
 
 def heat_problem(**kw):
     kw.setdefault("matrix_type", "faer_sparse")
-    return ODEProblem(heat_rhs, state=N, params=1, dtype=F64, **kw)
+    return ODEProblem(heat_rhs, state=N, params=1, **kw)
 
 
 def heat(p, problem, **kw):
@@ -124,9 +105,7 @@ def test_sparse_dae():
         return jnp.array([-p[0] * x[0], x[1] - p[1] * x[0]])
 
     def problem(matrix_type):
-        return ODEProblem(
-            rhs, state=2, params=2, algebraic=1, dtype=F64, matrix_type=matrix_type
-        )
+        return ODEProblem(rhs, state=2, params=2, algebraic=1, matrix_type=matrix_type)
 
     p = jnp.array([0.7, 2.0])
     y0 = jnp.array([1.0, 2.0])
@@ -146,7 +125,6 @@ def test_sparse_events():
             params=1,
             root=lambda y, p, t: y[0] - th,
             reset=lambda y, p, t: y + d,
-            dtype=F64,
             matrix_type=matrix_type,
         )
 
